@@ -1,0 +1,76 @@
+; Front-panel clock service: X88 additions to the Black stock vendor policy.
+; scripts/repack.sh appends this file to /vendor/etc/selinux/vendor_sepolicy.cil (with vendor-logs.cil).
+; Init compiles it together with the GSI platform policy at every boot (the stock precompiled policy
+; in /odm does not match the GSI), so a syntax error here stops the box from booting: check it on
+; the box before flashing (docs/BUILD.md, "Check the SELinux policy"). Public platform types use their API 33 names (*_33_0);
+; types newer than API 33 use their platform names.
+
+; Front-panel clock service: its own domain instead of shell.
+(type x88_front_panel)
+(roletype object_r x88_front_panel)
+(typeattributeset domain (x88_front_panel))
+; A platform binary (app_process64) running platform jars: a core domain, not a vendor one.
+(typeattributeset coredomain (x88_front_panel))
+(type x88_led_device)
+(roletype object_r x88_led_device)
+(typeattributeset dev_type (x88_led_device))
+
+; Started by init through seclabel; the entrypoint is the platform app_process64.
+(allow init_33_0 x88_front_panel (process (transition siginh rlimitinh)))
+(dontaudit init_33_0 x88_front_panel (process (noatsecure)))
+(allow x88_front_panel zygote_exec_33_0 (file (read getattr map execute open entrypoint)))
+
+; The HT1628 panel driver, /dev/LED_HT1628 (labelled in vendor_file_contexts).
+(allow x88_front_panel x88_led_device (chr_file (read write getattr open ioctl)))
+
+; ART runtime settings. The service runs with -Xusejit:false: no executable memory.
+(allow x88_front_panel dalvik_runtime_prop_33_0 (file (read getattr map open)))
+; Optional ART features it probes at startup and works without: dalvik-cache, JIT code cache,
+; userfaultfd GC, APEX and odsign metadata, attestation properties.
+(dontaudit x88_front_panel dalvikcache_data_file_33_0 (dir (search)))
+(dontaudit x88_front_panel tmpfs_33_0 (file (read write map execute)))
+(dontaudit x88_front_panel x88_front_panel (anon_inode (create)))
+(dontaudit x88_front_panel apex_info_file_33_0 (file (getattr read open)))
+(dontaudit x88_front_panel apex_module_data_file_33_0 (dir (search)))
+(dontaudit x88_front_panel odsign_prop (file (read getattr map open)))
+(dontaudit x88_front_panel build_attestation_prop (file (read getattr map open)))
+; Follow-ups ART attempts only when those probes succeed, i.e. while the box is permissive.
+(dontaudit x88_front_panel dalvikcache_data_file_33_0 (dir (getattr)))
+(dontaudit x88_front_panel x88_front_panel (anon_inode (ioctl read)))
+(dontaudit x88_front_panel apex_art_data_file (dir (search getattr)))
+(dontaudit x88_front_panel apex_art_data_file (file (read getattr open)))
+
+; Time zone: getprop persist.sys.timezone (toybox, allowed for every domain).
+; 12/24-hour mode: settings get system time_12_24. settings is a shell script that runs
+; /system/bin/cmd in this domain. cmd has the generic system_file label shared by most platform
+; binaries, so execute_no_trans cannot be narrowed to it; anything run this way stays in this domain.
+(allow x88_front_panel shell_exec_33_0 (file (read getattr map execute open execute_no_trans)))
+(allow x88_front_panel system_file_33_0 (file (execute_no_trans)))
+(allow x88_front_panel settings_service_33_0 (service_manager (find)))
+(allow x88_front_panel servicemanager_33_0 (binder (call transfer)))
+(allow servicemanager_33_0 x88_front_panel (binder (call transfer)))
+(allow x88_front_panel system_server_33_0 (binder (call transfer)))
+(allow system_server_33_0 x88_front_panel (binder (call transfer)))
+(allow x88_front_panel system_server_33_0 (fd (use)))
+(allow system_server_33_0 x88_front_panel (fd (use)))
+; cmd hands its stdin, stdout and stderr pipes to system_server.
+(allow system_server_33_0 x88_front_panel (fifo_file (read write getattr)))
+
+; Wi-Fi and LAN link state. On this board the two carrier files have the generic sysfs label;
+; give just them their own label so the service cannot read other sysfs files. genfscon paths are
+; prefixes, so carrier_changes, carrier_up_count and carrier_down_count are set back to sysfs
+; below (the longest matching path wins).
+(type x88_net_carrier)
+(roletype object_r x88_net_carrier)
+(typeattributeset fs_type (x88_net_carrier))
+(typeattributeset sysfs_type (x88_net_carrier))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc0/mmc0:8800/mmc0:8800:1/net/wlan0/carrier" (u object_r x88_net_carrier ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier" (u object_r x88_net_carrier ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc0/mmc0:8800/mmc0:8800:1/net/wlan0/carrier_changes" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc0/mmc0:8800/mmc0:8800:1/net/wlan0/carrier_up_count" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc0/mmc0:8800/mmc0:8800:1/net/wlan0/carrier_down_count" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier_changes" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier_up_count" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier_down_count" (u object_r sysfs ((s0) (s0))))
+(allow x88_front_panel sysfs_net_33_0 (dir (search)))
+(allow x88_front_panel x88_net_carrier (file (read getattr open)))

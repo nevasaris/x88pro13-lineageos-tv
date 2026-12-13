@@ -14,18 +14,40 @@ The [reference image](STATUS.md) runs all five steps. Every step works offline a
 
 ## Requirements
 
-**Inputs** (none are in this repository):
+**Build tools.** One command downloads both from Google into `out/tools/` and checks their pinned SHA-256:
+
+```bash
+bash scripts/fetch-tools.sh
+```
+
+| Tool | Used for | Source |
+| --- | --- | --- |
+| `aapt2` | Listing the apps in each image | Android SDK Build Tools 35.0.0 for Linux. The zip also matches the SHA-1 in Google's SDK repository index. |
+| `r8-8.9.35.jar` | Building the front-panel service | Google Maven. `repack.sh` looks for it in `out/tools/`; set `X88_R8_JAR` to use another path. |
+
+**Inputs you download yourself** (not redistributable):
 
 | Input | Where to get it |
 | --- | --- |
 | Black 2025-03-06 stock firmware | The seller's page; see [flashing](FLASHING.md#stock-firmware-and-backups). SHA-256 in [`inputs.sha256`](../inputs.sha256). |
-| `aapt2` | Android SDK Build Tools 35.0.0. Check the archive against the SDK repository checksum. |
-| R8 8.9.35 jar | [Google Maven](https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.9.35/r8-8.9.35.jar). Put it at `out/tools/r8-8.9.35.jar`, or set `X88_R8_JAR`. Pinned by SHA-256. Only needed for the front-panel service. |
 | MindTheGapps 15 ARM64 ATV minimal `20261128_212610` | MindTheGapps releases. Pinned by SHA-256. Only needed for step 5. |
 
-**Repack host:** Linux with `sudo`, `rsync`, `debugfs`, `mke2fs`, `e2fsck`, `getfattr`, `setfattr`, Python 3 and JDK 17. You also need the Android tools `lpmake`, `lpunpack`, `lpdump` and `simg2img`, for example from your distribution's `android-tools` package. The scripts run `sudo -n` for loop mounts and for copies that keep ownership and SELinux labels, so run `sudo -v` first.
+**Repack host:** Linux with `curl`, `unzip`, `sudo`, `rsync`, `debugfs`, `mke2fs`, `e2fsck`, `getfattr`, `setfattr`, Python 3 and JDK 17. You also need the Android tools `lpmake`, `lpunpack`, `lpdump` and `simg2img`, for example from your distribution's `android-tools` package. The scripts run `sudo -n` for loop mounts and for copies that keep ownership and SELinux labels, so run `sudo -v` first.
 
-Put all output under `out/`, which git ignores. Every script refuses to write into an existing output directory.
+Keep inputs and outputs under `out/`, which git ignores. A suggested layout:
+
+```
+out/
+  inputs/
+    system.img        # step 1 output
+    FIRMWARE.img      # stock Black 20250306 RKFW image
+    MindTheGapps-15.0.0-arm64-ATV-minimal-20261128_212610.zip   # step 5 only
+  tools/              # filled by scripts/fetch-tools.sh
+    aapt2
+    r8-8.9.35.jar
+```
+
+The build scripts refuse to write into an existing output directory. `fetch-tools.sh` is the exception: `out/tools/` is a cache, and files already there with the right hash are kept.
 
 ## 1. Build the system image
 
@@ -61,7 +83,7 @@ Use this original stock `super` as the hardware input for step 3. Don't use a `s
 ```bash
 bash scripts/verify-gsi-image.sh --expect-bt-fix --expect-avc-source-fix SYSTEM.img
 bash scripts/repack.sh --source-fixes --system-sha256 SYSTEM_HASH \
-  SYSTEM.img out/stock/super.raw.img AAPT2 out/base
+  SYSTEM.img out/stock/super.raw.img out/tools/aapt2 out/base
 ```
 
 `verify-gsi-image.sh` is read-only. It checks:
@@ -74,12 +96,13 @@ With `--source-fixes`, `repack.sh` runs these checks itself and stops if any fai
 
 ### What the repack changes
 
-`repack.sh` takes `vendor`, `vendor_dlkm`, `odm`, `odm_dlkm` and `system_dlkm` from the stock `super` and checks them against pinned hashes. It copies them unchanged, except for the audio policy fix in `vendor`. Every change below is on by default, keeps the original file's owner, mode and SELinux label, and is checked again in the packed image.
+`repack.sh` takes `vendor`, `vendor_dlkm`, `odm`, `odm_dlkm` and `system_dlkm` from the stock `super` and checks them against pinned hashes. It copies them unchanged, except for three files in `vendor`: the audio policy, the SELinux policy and the file labels. Every change below is on by default, keeps the original file's owner, mode and SELinux label, and is checked again in the packed image.
 
 | Change | What and why | Turn off with |
 | --- | --- | --- |
 | Audio policy | [`black-audio-policy.py`](../patches/black-audio-policy.py) moves Rockchip's `blehid` remote-microphone module into the main policy and declares it a built-in mic, which LineageOS recognizes. HDMI, Bluetooth and USB routes are unchanged. Input and output hashes are pinned. Based on [BigShoots' UR02 mic policy](https://github.com/BigShoots/X88_Pro_13_AOSP_AndroidTV_ROM/blob/main/release/v58-notes.md). | `--no-audio-policy-fix` |
-| Front-panel clock | Adds the clock and Wi-Fi/LAN indicator service and the stock `libled.so` it drives. See [front-panel service](#front-panel-service). | `--no-front-panel` |
+| Front-panel clock | Adds the clock and Wi-Fi/LAN indicator service and the stock `libled.so` it drives. It runs in its own SELinux domain: [`front-panel.cil`](../patches/sepolicy/front-panel.cil) is appended to the vendor policy, and `/dev/LED_HT1628` and the two network `carrier` files get their own labels. See [front-panel service](#front-panel-service). | `--no-front-panel` |
+| Vendor log rules | [`vendor-logs.cil`](../patches/sepolicy/vendor-logs.cil) keeps the SeekWave Wi-Fi driver's `/data/log000`, `log001`, … and the Bluetooth HAL's `skwlog.log` writes denied and out of the audit log. Both retry several times a second and would otherwise use up the kernel's 5 audit messages per second, hiding every other denial. Only matters once SELinux is enforcing. A `skwlog.log` created before these rules keeps its old label: delete it once with root ADB (`rm /data/misc/bluedroid/skwlog.log`). Old `/data/log00*` files can be deleted too, to free space. | `--no-log-rules` |
 | Remote OK button | Adds `Vendor_a604_Product_0715.kl`, a copy of `Generic.kl` that maps Enter to `DPAD_CENTER`. It affects only the USB remote dongle `a604:0715`. | `--no-remote-keymap` |
 | App storage | Appends `ro.fuse.bpf.enabled=false` to `/system/build.prop`. The stock 5.10.157 kernel reports FUSE-BPF support, but Android 15 never loads the program. Without the property, apps can't open their own `Android/data` and `Android/obb` folders. | `--keep-fuse-bpf` |
 
@@ -95,7 +118,27 @@ Before writing the image, the repack:
 - lists every APK by package ID and requires the TV launcher, LineageOS Setup Wizard and TV Provision
 - fails if any GApps are present (two LineageOS overlays with Google package names are allowed; they contain no apps)
 
-The output is named `lineage-source-fixed-audio-fixed-panel-remote-storage-rockchip-super.raw.img`; turned-off changes drop out of the name. Its hash is written to `SHA256SUMS` in the output directory. Filesystem timestamps and UUIDs change on every run, so each repack gets a different hash.
+The output is named `lineage-source-fixed-audio-fixed-panel-logs-remote-storage-rockchip-super.raw.img`; turned-off changes drop out of the name. Its hash is written to `SHA256SUMS` in the output directory. Filesystem timestamps and UUIDs change on every run, so each repack gets a different hash.
+
+### Check the SELinux policy
+
+Init compiles the vendor policy together with the system policy at every boot, so a policy that does not compile stops the box from booting. Before flashing, compile the new vendor policy on a box that runs the same system image (root ADB), with init's options:
+
+```bash
+M=$(mktemp -d); T=$(mktemp -d)
+sudo mount -o loop,ro,noload out/base/work/vendor.img "$M"
+cp "$M"/etc/selinux/vendor_sepolicy.cil "$M"/etc/selinux/plat_pub_versioned.cil "$T"/
+sudo umount "$M"
+adb root
+adb push "$T"/vendor_sepolicy.cil "$T"/plat_pub_versioned.cil /data/local/tmp/
+adb shell 'cd /data/local/tmp && secilc -m -M true -G -N -c 30 \
+  /system/etc/selinux/plat_sepolicy.cil /system/etc/selinux/mapping/33.0.cil \
+  /system/etc/selinux/mapping/33.0.compat.cil \
+  /system_ext/etc/selinux/system_ext_sepolicy.cil /system_ext/etc/selinux/mapping/33.0.cil \
+  /product/etc/selinux/product_sepolicy.cil /product/etc/selinux/mapping/33.0.cil \
+  plat_pub_versioned.cil vendor_sepolicy.cil -o check.pol -f /dev/null && echo COMPILES
+  rm -f check.pol vendor_sepolicy.cil plat_pub_versioned.cil'
+```
 
 ## 4. Merge `system`
 
@@ -109,7 +152,7 @@ Removes the unused `product` and `system_ext` partitions; the six remaining part
 
 ```bash
 bash scripts/repack-gapps-test.sh --gsf-first --no-google-setup \
-  MERGED_SUPER MERGED_HASH MINDTHEGAPPS_ZIP AAPT2 out/gapps
+  MERGED_SUPER MERGED_HASH MINDTHEGAPPS_ZIP out/tools/aapt2 out/gapps
 ```
 
 The script grows `system` by 640 MiB and copies in the MindTheGapps files. It never runs the ZIP's installer. It refuses files that would overwrite existing ones and checks file labels and the filesystem. It also requires Play Store, Play services, Google Services Framework (GSF), the TV launcher, LineageOS Setup Wizard and TV Provision. (`Tubesky.apk` is the TV Play Store.)
@@ -126,11 +169,11 @@ Each command uses the previous step's output and the hash from its `SHA256SUMS`:
 
 ```bash
 bash scripts/repack.sh --source-fixes --system-sha256 SYSTEM_HASH \
-  SYSTEM.img out/stock/super.raw.img AAPT2 out/ref/base
+  SYSTEM.img out/stock/super.raw.img out/tools/aapt2 out/ref/base
 bash scripts/repack-merged-system.sh \
-  out/ref/base/lineage-source-fixed-audio-fixed-panel-remote-storage-rockchip-super.raw.img BASE_HASH out/ref/merged
+  out/ref/base/lineage-source-fixed-audio-fixed-panel-logs-remote-storage-rockchip-super.raw.img BASE_HASH out/ref/merged
 bash scripts/repack-gapps-test.sh --gsf-first --no-google-setup \
-  out/ref/merged/lineage-merged-system-test-rockchip-super.raw.img MERGED_HASH MINDTHEGAPPS_ZIP AAPT2 out/ref/gapps
+  out/ref/merged/lineage-merged-system-test-rockchip-super.raw.img MERGED_HASH MINDTHEGAPPS_ZIP out/tools/aapt2 out/ref/gapps
 ```
 
 Keep a verified no-GApps image for rollback.
@@ -141,7 +184,7 @@ Keep a verified no-GApps image for rollback.
 - compiles the service to Java 8 bytecode and converts it with D8 from the R8 jar
 - extracts `libled.so` from the stock `super` and checks its pinned hash
 
-The service starts as `shell` once boot completes.
+The service starts once boot completes, as user `shell` in its own SELinux domain `x88_front_panel`, with ART's JIT turned off. The domain can open only the panel device, read the `carrier` link-state file of `wlan0` and `eth0`, and query the time zone and the 12/24-hour setting. To run `settings` it may start other platform programs, but they stay in the same restricted domain. It has been tested under enforcing SELinux.
 
 - **Clock:** the display follows wall time and redraws at every minute boundary. A background worker reads the time zone and the 12/24-hour setting at startup and then about once a minute. If a read fails, the last good value is kept.
 - **Icons:** Wi-Fi and LAN link state is checked every 5 s. An icon is rewritten only when it changes, and on every clock redraw.
@@ -184,7 +227,7 @@ To reproduce the earliest no-apps repack from the first build:
 
 ```bash
 bash scripts/repack.sh --no-audio-policy-fix --no-front-panel --no-remote-keymap --keep-fuse-bpf \
-  FIRST_BUILD/system.img out/stock/super.raw.img AAPT2 out/first
+  FIRST_BUILD/system.img out/stock/super.raw.img out/tools/aapt2 out/first
 ```
 
 Add `--avc-fix` to patch the AVC libraries in the binary. This works only with that exact first build.

@@ -21,7 +21,7 @@ Evidence is from the reference image unless the row names an earlier build; deta
 | Bluetooth audio | 🟡 Partial | A2DP worked with the temporary audio policy; listening and reconnect with the permanent policy remain open. |
 | H.264 hardware decoding | 🟢 Working | Earlier source-fixed build (`1079e5a6…3816`): short 4K and 1080p High 10 clips, about 22 minutes of Kodi hardware decoding. |
 | 4K HDMI output, HDR and CEC | ⚪ Untested | The tested monitor exposes 1080p; 4K decoding is not proof of 4K output. |
-| Release configuration | 🔴 Development only | Permissive SELinux; network ADB is unauthenticated when enabled (#2). |
+| Release configuration | 🔴 Development only | Permissive SELinux; network ADB is unauthenticated when enabled (#2). Live `setenforce 1` tests pass with the front-panel SELinux domain on the test image; the boot image still selects permissive. |
 
 ## Known issues
 

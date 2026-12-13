@@ -7,6 +7,7 @@ avc_fix=false
 source_fixes=false
 audio_policy_fix=true
 front_panel=true
+log_rules=true      # keep SeekWave debug-log denials out of the audit log
 remote_keymap=true   # Enter->DPAD_CENTER keylayout for USB remote dongle a604:0715
 fuse_bpf_off=true
 system_sha256=23b5e4bcf52565dbfc33219c2f78f06f3e628819888548f0ccb3a125530fd328
@@ -15,7 +16,8 @@ while [[ ${1:-} == --* ]]; do
     --avc-fix) avc_fix=true ;;                # binary patch; only valid for the original baseline
     --source-fixes) source_fixes=true ;;      # require a rebuilt image with both source patches
     --no-audio-policy-fix) audio_policy_fix=false ;; # keep vendor byte-identical for historical repacks
-    --no-front-panel) front_panel=false ;;          # historical repacks or builds without D8
+    --no-front-panel) front_panel=false ;;          # no front-panel service or its SELinux policy
+    --no-log-rules) log_rules=false ;;              # no SELinux rules for the vendor debug logs
     --no-remote-keymap) remote_keymap=false ;; # reproduce the earlier images without it
     --keep-fuse-bpf) fuse_bpf_off=false ;;    # reproduce images where apps lose Android/data access
     --system-sha256) shift; system_sha256=${1:?missing hash} ;;
@@ -24,7 +26,7 @@ while [[ ${1:-} == --* ]]; do
   shift
 done
 if [[ $# != 4 ]] || ! [[ $system_sha256 =~ ^[0-9a-f]{64}$ ]] || { $avc_fix && $source_fixes; }; then
-  echo "Usage: $0 [--avc-fix | --source-fixes] [--no-audio-policy-fix] [--no-front-panel] [--no-remote-keymap] [--keep-fuse-bpf] [--system-sha256 HASH] SYSTEM.img HARDWARE_SUPER.raw.img AAPT2 NEW_OUTPUT_DIR" >&2
+  echo "Usage: $0 [--avc-fix | --source-fixes] [--no-audio-policy-fix] [--no-front-panel] [--no-log-rules] [--no-remote-keymap] [--keep-fuse-bpf] [--system-sha256 HASH] SYSTEM.img HARDWARE_SUPER.raw.img AAPT2 NEW_OUTPUT_DIR" >&2
   exit 2
 fi
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -89,12 +91,39 @@ d4cbc7e31d6adb702b6322f23f47e03d3ce2ff58f0e975e62aa16639cf0299e9  odm.img
 99455e2bb11d2644eb6e159915b8958c571aec1faad9e548985c594b21fdb6bb  odm_dlkm.img
 722c017c95d2fa5261066a498fa214fb412272c6136427783eb859a0a5f67510  system_dlkm.img
 EOF
-if $audio_policy_fix; then
+vendor_edit=false
+if $audio_policy_fix || $front_panel || $log_rules; then vendor_edit=true; fi
+# Prints a file's owner, group, mode and SELinux label. Fails if any of them cannot be read, so a
+# comparison never passes on two empty results.
+file_metadata() {
+  local mode label
+  mode=$(sudo -n stat -c '%u:%g:%a' -- "$1") || return 1
+  # --only-values prints the raw label (NUL-terminated); compare it as hex. pipefail is set.
+  label=$(sudo -n getfattr --only-values -n security.selinux -- "$1" | od -An -v -tx1 | tr -d '[:space:]') || return 1
+  [[ $mode =~ ^[0-9]+:[0-9]+:[0-7]+$ && $label =~ ^[0-9a-f]+$ ]] || return 1
+  printf '%s %s\n' "$mode" "$label"
+}
+# Fails unless TARGET has the same owner, group, mode and SELinux label as REFERENCE.
+same_metadata() {
+  local reference target
+  reference=$(file_metadata "$1") || { echo "Cannot read metadata of $1" >&2; return 1; }
+  target=$(file_metadata "$2") || { echo "Cannot read metadata of $2" >&2; return 1; }
+  [[ $reference == "$target" ]] || { echo "Metadata differs: $2 ($target, expected $reference)" >&2; return 1; }
+}
+if $vendor_edit; then
   # Keep the verified original for a filesystem comparison; edit only the output copy.
-  audio_xml=etc/audio_policy_configuration.xml
   cp --sparse=always -- base/vendor.img vendor.img
   mount_image base/vendor.img mnt/vendor-stock ro,noload
   mount_image vendor.img mnt/vendor rw
+  # ext4 holds back 2% of blocks (at most 4096) from all writers. Stock vendor has only 116 free,
+  # so appends would fail with ENOSPC; release the reserve for this temporary mount only.
+  loop=$(findmnt -no SOURCE -- mnt/vendor)
+  [[ $loop == /dev/loop* ]]
+  printf '0\n' | sudo -n tee -- "/sys/fs/ext4/${loop##*/}/reserved_clusters" >/dev/null
+  edited=()
+fi
+if $audio_policy_fix; then
+  audio_xml=etc/audio_policy_configuration.xml
   target="mnt/vendor/$audio_xml"
   [[ -f "$target" && ! -L "$target" && $(stat -c %h -- "$target") == 1 ]]
   python3 -I "$repo/patches/black-audio-policy.py" "mnt/vendor-stock/$audio_xml" \
@@ -103,14 +132,40 @@ if $audio_policy_fix; then
   sudo -n dd if=audio-policy.fixed.xml of="$target" conv=notrunc status=none
   sudo -n touch -m -r "mnt/vendor-stock/$audio_xml" -- "$target"
   cmp -- audio-policy.fixed.xml "$target"
-  [[ $(stat -c '%u:%g:%a' -- "$target") == "$(stat -c '%u:%g:%a' -- "mnt/vendor-stock/$audio_xml")" ]]
-  sudo -n getfattr --only-values -n security.selinux -- "mnt/vendor-stock/$audio_xml" >audio-policy.label.before
-  sudo -n getfattr --only-values -n security.selinux -- "$target" >audio-policy.label.after
-  cmp -- audio-policy.label.before audio-policy.label.after
+  same_metadata "mnt/vendor-stock/$audio_xml" "$target"
+  edited+=("$audio_xml")
+fi
+if $front_panel || $log_rules; then
+  # SELinux additions from patches/sepolicy/, appended to the stock vendor policy. Init compiles
+  # vendor_sepolicy.cil with the GSI policy at boot. The front panel also labels its device node.
+  : >sepolicy.add
+  if $front_panel; then cat -- "$repo/patches/sepolicy/front-panel.cil" >>sepolicy.add; fi
+  if $log_rules; then cat -- "$repo/patches/sepolicy/vendor-logs.cil" >>sepolicy.add; fi
+  appends=("etc/selinux/vendor_sepolicy.cil:8040fc65346e29a6b8744a3e37c7d1a414e18e3aa14b50abe169413715020ae3:sepolicy.add")
+  if $front_panel; then
+    printf '\n/dev/LED_HT1628                u:object_r:x88_led_device:s0\n' >file_contexts.add
+    appends+=("etc/selinux/vendor_file_contexts:a01ed6ca25031b34e59e2338d47b95cb646f3a1e675aba4feb1471f72286b52b:file_contexts.add")
+  fi
+  for pair in "${appends[@]}"; do
+    IFS=: read -r rel digest add <<<"$pair"
+    target="mnt/vendor/$rel"
+    [[ -f "$target" && ! -L "$target" && $(stat -c %h -- "$target") == 1 ]]
+    printf '%s  %s\n' "$digest" "mnt/vendor-stock/$rel" | sha256sum -c --quiet -
+    [[ $(tail -c 1 -- "mnt/vendor-stock/$rel" | od -An -tx1 | tr -d ' ') == 0a ]]
+    sudo -n tee -a -- "$target" <"$add" >/dev/null
+    sudo -n touch -m -r "mnt/vendor-stock/$rel" -- "$target"
+    cmp -- <(cat -- "mnt/vendor-stock/$rel" "$add") "$target"
+    same_metadata "mnt/vendor-stock/$rel" "$target"
+    edited+=("$rel")
+  done
+fi
+if $vendor_edit; then
   close_image mnt/vendor
   e2fsck -fn vendor.img >vendor.fsck.log 2>&1
   mount_image vendor.img mnt/vendor ro,noload
-  sudo -n rsync -naHAXc --numeric-ids --delete --itemize-changes --exclude="/$audio_xml" -- \
+  excludes=()
+  for rel in "${edited[@]}"; do excludes+=(--exclude="/$rel"); done
+  sudo -n rsync -naHAXc --numeric-ids --delete --itemize-changes "${excludes[@]}" -- \
     mnt/vendor-stock/ mnt/vendor/ >vendor.rsync-verify.log
   [[ ! -s vendor.rsync-verify.log ]]
   close_image mnt/vendor
@@ -211,9 +266,7 @@ if $remote_keymap; then
   sudo -n cp -a -- "$generic" "$target"
   sudo -n tee -- "$target" <remote.kl >/dev/null
   cmp -- remote.kl "$target"
-  [[ $(stat -c '%u:%g:%a' -- "$generic") == "$(stat -c '%u:%g:%a' -- "$target")" ]]
-  cmp <(sudo -n getfattr --only-values -n security.selinux -- "$generic") \
-      <(sudo -n getfattr --only-values -n security.selinux -- "$target")
+  same_metadata "$generic" "$target"
   diff <(cat "$generic") remote.kl >remote-keymap.diff || true
   close_image mnt/system
 fi
@@ -246,7 +299,7 @@ for p in "${parts[@]}"; do
   f="base/$p.img"
   case "$p" in
     system|system_ext|product) f="$p.img" ;;
-    vendor) if $audio_policy_fix; then f=vendor.img; fi ;;
+    vendor) if $vendor_edit; then f=vendor.img; fi ;;
   esac
   images+=("$f")
   args+=(--partition "$p:readonly:$(stat -c %s -- "$f"):$group" --image "$p=$f")
@@ -314,6 +367,7 @@ if $avc_fix; then name+=-avc-fixed; fi
 if $source_fixes; then name+=-source-fixed; fi
 if $audio_policy_fix; then name+=-audio-fixed; fi
 if $front_panel; then name+=-panel; fi
+if $log_rules; then name+=-logs; fi
 if $remote_keymap; then name+=-remote; fi
 if $fuse_bpf_off; then name+=-storage; fi
 name+=-rockchip-super.raw.img

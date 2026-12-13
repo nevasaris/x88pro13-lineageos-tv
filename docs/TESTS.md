@@ -1,5 +1,19 @@
 # Test results
 
+## SELinux test image: front-panel domain and vendor log rules (#2)
+
+The reference recipe plus [`front-panel.cil`](../patches/sepolicy/front-panel.cil) and [`vendor-logs.cil`](../patches/sepolicy/vendor-logs.cil); `super` SHA-256 `a0e41267a85b8099abcb9e3a72dee251d46453d8877e68e7fc396df69f66fb81`. Flashed `super` only, so boot (still permissive) and userdata were kept.
+
+| Scope | Result |
+| --- | --- |
+| Before the change | With `setenforce 1` on the reference image, only the front-panel clock broke: the service ran as `shell`, which may not use the unlabelled `/dev/LED_HT1628`, and init could not restart it. Remote, YouTube, Play Store, Bluetooth audio and Wi-Fi kept working. |
+| Boot | `sys.boot_completed=1`. Init compiled the vendor policy with the GSI policy; the box ignores the stock precompiled policy in `/odm` because its hash does not match the GSI. The vendor policy was also checked on the box before flashing, as in [Check the SELinux policy](BUILD.md#check-the-selinux-policy). Init started the service in `x88_front_panel` as `shell`; `/dev/LED_HT1628` is labelled `x88_led_device`, the `wlan0` and `eth0` `carrier` files `x88_net_carrier` (their `carrier_changes`, `carrier_up_count` and `carrier_down_count` stay `sysfs`), and `skwlog.log` `x88_skw_bt_log_file`. |
+| Enforcing | After `setenforce 1`: 70 s with no audit messages lost to the rate limit and the service still running. The only denial was Play services reading `/data/local`, which the platform policy already tags `bug=b/146166941`. On the previous build (same policy apart from the three counter files above) the tester confirmed the front-panel clock, Play Store, Wi-Fi and Bluetooth audio (an MP3 played in Kodi to a Bluetooth speaker), with no further denials apart from Kodi's below. On the previous test image the remote also worked and 12-hour mode changed the panel to `08:25`, so the time zone and `settings` queries work in the domain. |
+| Kodi | Kodi's file browser cannot list `/` (`untrusted_app` read of `rootfs`, denied); this is standard Android policy. Browsing *External storage* works. |
+| YouTube | Encrypted videos stutter or fail above 480p; the same happens under permissive, so it is not SELinux. See #5. |
+| Audit flooding | Before the `dontaudit` rules, the SeekWave Wi-Fi driver (`/data/log000`, `log001`, …) and Bluetooth HAL (`skwlog.log`) used up the kernel's 5 audit messages per second; `audit_lost` reached 5037 and other denials were dropped. Under permissive both logs keep growing (35 MB and 68 MB on this box). |
+| Not yet done | The boot image still sets `androidboot.selinux=permissive`; network ADB is still unauthenticated. Not tested enforcing from boot. |
+
 ## Current image: GSF-first GApps without Google setup wizard
 
 The GSF-first GApps build without `SetupWraithPrebuilt` (`--no-google-setup`); see [status](STATUS.md). Paths under `out/` are the author's local build outputs; firmware, APKs and raw logs are not published.
