@@ -7,7 +7,7 @@ avc_fix=false
 source_fixes=false
 audio_policy_fix=true
 front_panel=true
-remote_keymap=true
+remote_keymap=true   # Enter->DPAD_CENTER keylayout for USB remote dongle a604:0715
 fuse_bpf_off=true
 system_sha256=23b5e4bcf52565dbfc33219c2f78f06f3e628819888548f0ccb3a125530fd328
 while [[ ${1:-} == --* ]]; do
@@ -16,7 +16,6 @@ while [[ ${1:-} == --* ]]; do
     --source-fixes) source_fixes=true ;;      # require a rebuilt image with both source patches
     --no-audio-policy-fix) audio_policy_fix=false ;; # keep vendor byte-identical for historical repacks
     --no-front-panel) front_panel=false ;;          # historical repacks or builds without D8
-    --remote-keymap) remote_keymap=true ;;    # default: Enter->DPAD_CENTER keylayout for dongle a604:0715
     --no-remote-keymap) remote_keymap=false ;; # reproduce the earlier images without it
     --keep-fuse-bpf) fuse_bpf_off=false ;;    # reproduce images where apps lose Android/data access
     --system-sha256) shift; system_sha256=${1:?missing hash} ;;
@@ -182,7 +181,7 @@ if $avc_fix; then
     cp --preserve=timestamps -- "$lib" "input$arch.so"
   done
   # The patcher checks both exact input hashes and instruction bytes before patching.
-  python3 "$repo/patches/avc-overflow.py"
+  python3 -I "$repo/patches/avc-overflow.py"
   for pair in lib:32 lib64:64; do
     lib="mnt/system/system/${pair%:*}/libmedia_codeclist_capabilities.so"
     arch=${pair#*:}

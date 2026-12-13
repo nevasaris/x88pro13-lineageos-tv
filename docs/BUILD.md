@@ -1,10 +1,10 @@
 # Build
 
-The image is LineageOS 22.2 Android TV built from source (`lineage_gsi_tv_arm64-bp1a-userdebug`, `systemimage`), without GApps. The source build runs on a separate, large build host; its manifest and steps are not yet published (#4). This repository holds the device-specific patches and the **repack recipe**: starting from a locally supplied patched `system.img` (SHA-256 in [`inputs.sha256`](../inputs.sha256)), it verifies the image and repacks it into an X88 `super`. Rebuilt images get different hashes. See [status](STATUS.md) for the reference image and [rollback](FLASHING.md#rollback).
+The image is LineageOS 22.2 Android TV built from source (`lineage_gsi_tv_arm64-bp1a-userdebug`, `systemimage`), without GApps. The source build runs on a separate, large build host with the recipe in [`gsi-recipe/`](../gsi-recipe/README.md). This repository holds the device-specific patches and the **repack recipe**: starting from a locally supplied patched `system.img` (SHA-256 in [`inputs.sha256`](../inputs.sha256)), it verifies the image and repacks it into an X88 `super`. Rebuilt images get different hashes. See [status](STATUS.md) for the reference image and [rollback](FLASHING.md#rollback).
 
 ## Source build
 
-Build from the pinned LineageOS `lineage-22.2` manifest of the first build (the manifest and build recipe are not yet published; see #4). Apply each patch as its own commit, and don't upgrade branches.
+Build from the pinned LineageOS `lineage-22.2` manifest of the first build ([`gsi-recipe/inputs/upstream.xml`](../gsi-recipe/inputs/upstream.xml)). Apply each patch as its own commit, and don't upgrade branches. [`gsi-recipe/build.sh`](../gsi-recipe/build.sh) does all of this and verifies the result; see its [README](../gsi-recipe/README.md) for host requirements.
 
 | Patch | Repository | Base revision | SHA-256 |
 | --- | --- | --- | --- |
