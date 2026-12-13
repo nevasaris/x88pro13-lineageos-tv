@@ -1,0 +1,23 @@
+x88pro13-lineageos-tv
+Copyright 2026 nevasaris
+
+This repository contains scripts, patches and documentation for running a
+LineageOS 22.2 Android TV GSI on the X88 Pro 13 (Rockchip RK3528). Unless a
+file says otherwise, it is licensed under the Apache License, Version 2.0
+(see LICENSE).
+
+Third-party work:
+
+- Android Open Source Project and LineageOS. Patches in patches/ modify AOSP
+  and LineageOS sources, which are licensed under the Apache License 2.0.
+- patches/avc-bitrate-source.patch (AVC/H.264 overflow fix): based on AOSP review 4043384 by
+  Xiahong Bao (NXP); the original author header is kept in the patch.
+- BigShoots X88 Pro 13 AOSP Android TV ROM
+  (https://github.com/BigShoots/X88_Pro_13_AOSP_AndroidTV_ROM): related
+  front-panel and remote-microphone audio policy work used as a reference. No code from it
+  is included.
+
+Not included and not distributed here: vendor firmware, the LineageOS GSI
+image, MindTheGapps or other Google apps, any APK, and vendor libraries such
+as libled.so. Scripts extract these from inputs you supply, pinned by SHA-256
+in inputs.sha256 (historical inputs in archive.sha256).

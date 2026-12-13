@@ -1,0 +1,10 @@
+service x88-front-panel /system/bin/app_process64 /system/bin com.example.led.LedUtils /system/lib64/libx88_front_panel.so
+    class late_start
+    user shell
+    group shell
+    setenv CLASSPATH /system/framework/x88-front-panel.jar
+    seclabel u:r:shell:s0
+    disabled
+
+on property:sys.boot_completed=1
+    start x88-front-panel

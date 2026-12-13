@@ -1,0 +1,160 @@
+diff --git a/system/gd/hci/controller.cc b/system/gd/hci/controller.cc
+index 925f1cc..2e4747c 100644
+--- a/system/gd/hci/controller.cc
++++ b/system/gd/hci/controller.cc
+@@ -444,7 +444,22 @@ struct Controller::impl {
+ 
+   void read_local_supported_codecs_v1_handler(CommandCompleteView view) {
+     auto complete_view = ReadLocalSupportedCodecsV1CompleteView::Create(view);
+-    ASSERT(complete_view.IsValid());
++    if (!complete_view.IsValid()) {
++      const auto& version = local_version_information_;
++      if (version.manufacturer_name_ == 0x0C4D && version.hci_version_ == HciVersion::V_5_0 &&
++          version.hci_revision_ == 0x0017 && version.lmp_version_ == LmpVersion::V_5_0 &&
++          version.lmp_subversion_ == 0x0017 && view.IsValid() &&
++          view.GetCommandOpCode() == OpCode::READ_LOCAL_SUPPORTED_CODECS_V1) {
++        // SeekWave SV6160 advertises five codecs but omits their records in this reply.
++        auto payload = view.GetPayload();
++        if (payload.size() == 3 && payload[0] == 0x00 && payload[1] == 0x05 &&
++            payload[2] == 0x00) {
++          log::warn("SeekWave SV6160: codec capability unavailable (incomplete list)");
++          return;
++        }
++      }
++      ASSERT(complete_view.IsValid());
++    }
+     ErrorCode status = complete_view.GetStatus();
+     log::assert_that(status == ErrorCode::SUCCESS, "Status {}", ErrorCodeText(status));
+     local_supported_codec_ids_ = complete_view.GetSupportedCodecs();
+diff --git a/system/gd/hci/controller_test.cc b/system/gd/hci/controller_test.cc
+index 05dcaf9..79f7218 100644
+--- a/system/gd/hci/controller_test.cc
++++ b/system/gd/hci/controller_test.cc
+@@ -24,6 +24,7 @@
+ #include <chrono>
+ #include <future>
+ #include <memory>
++#include <optional>
+ #include <sstream>
+ 
+ #include "common/bind.h"
+@@ -61,6 +62,22 @@ constexpr char title[] = "hci_controller_test";
+ 
+ namespace {
+ 
++LocalVersionInformation SeekWaveSv6160Version() {
++  LocalVersionInformation version;
++  version.hci_version_ = HciVersion::V_5_0;
++  version.hci_revision_ = 0x0017;
++  version.lmp_version_ = LmpVersion::V_5_0;
++  version.manufacturer_name_ = 0x0C4D;
++  version.lmp_subversion_ = 0x0017;
++  return version;
++}
++
++std::unique_ptr<RawBuilder> CapturedSeekWaveCodecsV1Response() {
++  // HCI event bytes as captured, excluding the H4 event indicator (0x04).
++  return std::make_unique<RawBuilder>(
++          std::vector<uint8_t>{0x0e, 0x06, 0x01, 0x0b, 0x10, 0x00, 0x05, 0x00});
++}
++
+ class HciLayerFakeForController : public HciLayerFake {
+ public:
+   void EnqueueCommand(
+@@ -109,7 +126,8 @@ public:
+         local_version_information.manufacturer_name_ = 0xBAD;
+         local_version_information.lmp_subversion_ = 0x5678;
+         event_builder = ReadLocalVersionInformationCompleteBuilder::Create(
+-                num_packets, ErrorCode::SUCCESS, local_version_information);
++                num_packets, ErrorCode::SUCCESS,
++                local_version_information_.value_or(local_version_information));
+       } break;
+       case (OpCode::READ_LOCAL_SUPPORTED_COMMANDS): {
+         std::array<uint8_t, 64> supported_commands;
+@@ -123,6 +141,11 @@ public:
+                 num_packets, ErrorCode::SUCCESS, supported_commands);
+       } break;
+       case (OpCode::READ_LOCAL_SUPPORTED_CODECS_V1): {
++        codecs_v1_requested_ = true;
++        if (codecs_v1_complete_ != nullptr) {
++          event_builder = std::move(codecs_v1_complete_);
++          break;
++        }
+         std::vector<uint8_t> supported_codecs{0, 1, 2, 3, 4, 5, 6};
+         std::vector<uint32_t> supported_vendor_codecs;
+         event_builder = ReadLocalSupportedCodecsV1CompleteBuilder::Create(
+@@ -275,6 +298,9 @@ public:
+     IncomingEvent(NumberOfCompletedPacketsBuilder::Create(completed_packets));
+   }
+ 
++  std::optional<LocalVersionInformation> local_version_information_;
++  std::unique_ptr<packet::BasePacketBuilder> codecs_v1_complete_;
++  bool codecs_v1_requested_ = false;
+   std::unique_ptr<EventBuilder> vendor_capabilities_ = nullptr;
+   constexpr static uint16_t acl_data_packet_length = 1024;
+   constexpr static uint8_t synchronous_data_packet_length = 60;
+@@ -287,9 +313,11 @@ public:
+ 
+ class ControllerTest : public ::testing::Test {
+ protected:
+-  void SetUp() override {
++  void SetUp() override { StartController(new HciLayerFakeForController); }
++
++  void StartController(HciLayerFakeForController* hci_layer) {
+     feature_spec_version = feature_spec_version_;
+-    test_hci_layer_ = new HciLayerFakeForController;
++    test_hci_layer_ = hci_layer;
+     test_hci_layer_->vendor_capabilities_ = std::move(vendor_capabilities_);
+     vendor_capabilities_.reset();
+     fake_registry_.InjectTestModule(&HciLayer::Factory, test_hci_layer_);
+@@ -308,6 +336,50 @@ protected:
+   uint16_t feature_spec_version_ = 98;
+   std::unique_ptr<EventBuilder> vendor_capabilities_ = nullptr;
+ };
++
++class ControllerSeekWaveTest : public ControllerTest {
++protected:
++  void SetUp() override {}
++
++  void StartWithCodecResponse(std::unique_ptr<packet::BasePacketBuilder> response) {
++    auto* hci_layer = new HciLayerFakeForController;
++    hci_layer->local_version_information_ = SeekWaveSv6160Version();
++    hci_layer->codecs_v1_complete_ = std::move(response);
++    StartController(hci_layer);
++  }
++};
++
++TEST_F(ControllerSeekWaveTest, captured_malformed_codecs_v1_response) {
++  StartWithCodecResponse(CapturedSeekWaveCodecsV1Response());
++
++  EXPECT_TRUE(test_hci_layer_->codecs_v1_requested_);
++  EXPECT_TRUE(controller_->GetLocalSupportedBrEdrCodecIds().empty());
++}
++
++TEST_F(ControllerSeekWaveTest, valid_codecs_v1_response) {
++  const std::vector<uint8_t> codecs{0x00, 0x02};
++  StartWithCodecResponse(ReadLocalSupportedCodecsV1CompleteBuilder::Create(
++          1, ErrorCode::SUCCESS, codecs, {0x12345678}));
++
++  EXPECT_TRUE(test_hci_layer_->codecs_v1_requested_);
++  EXPECT_EQ(controller_->GetLocalSupportedBrEdrCodecIds(), codecs);
++}
++
++TEST(ControllerSeekWaveDeathTest, malformed_codecs_v1_response_on_different_revision) {
++  ASSERT_DEATH(
++          {
++            TestModuleRegistry registry;
++            auto* hci_layer = new HciLayerFakeForController;
++            auto version = SeekWaveSv6160Version();
++            ++version.hci_revision_;
++            hci_layer->local_version_information_ = version;
++            hci_layer->codecs_v1_complete_ = CapturedSeekWaveCodecsV1Response();
++            registry.InjectTestModule(&HciLayer::Factory, hci_layer);
++            registry.Start<Controller>(&registry.GetTestThread());
++            registry.StopAll();
++          },
++          "complete_view.IsValid");
++}
+ }  // namespace
+ 
+ class Controller055Test : public ControllerTest {

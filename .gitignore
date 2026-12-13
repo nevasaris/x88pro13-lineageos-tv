@@ -1,0 +1,11 @@
+/out/
+/work/
+/firmware/
+/logs/
+*.img
+*.apk
+*.so
+*.zip
+*.tar.gz
+*.log
+__pycache__/

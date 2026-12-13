@@ -1,0 +1,37 @@
+From 35536d4e925eb239a9630b0d7e386340631b7d17 Mon Sep 17 00:00:00 2001
+From: Xiahong Bao <xiahong.bao@nxp.com>
+Date: Wed, 22 Apr 2026 15:10:32 +0900
+Subject: [PATCH] VideoCapabilities: Fix mul-overflow on bitrate calculation
+
+When processing AVC Level 6.2 with High10 Profile in applyLevelLimits(),
+there is a signed integer overflow on the BR (bitrate) calculation.
+
+Bug: 505063251
+
+Change-Id: I39e75143cd0f8123f092bab8d05ec52c461b0d7f
+Signed-off-by: Xiahong Bao <xiahong.bao@nxp.com>
+---
+
+diff --git a/media/libmedia/VideoCapabilities.cpp b/media/libmedia/VideoCapabilities.cpp
+index 379a01d..4a7dba5 100644
+--- a/media/libmedia/VideoCapabilities.cpp
++++ b/media/libmedia/VideoCapabilities.cpp
+@@ -1071,7 +1071,8 @@
+         maxBps = 64000;
+         maxDPBBlocks = 396;
+         for (ProfileLevel profileLevel: mProfileLevels) {
+-            int32_t MBPS = 0, FS = 0, BR = 0, DPB = 0;
++            int32_t MBPS = 0, FS = 0, DPB = 0;
++            int64_t BR = 0;
+             bool supported = true;
+             switch (profileLevel.mLevel) {
+                 case AVCLevel1:
+@@ -1148,7 +1149,7 @@
+             }
+             maxBlocksPerSecond = std::max((int64_t)MBPS, maxBlocksPerSecond);
+             maxBlocks = std::max(FS, maxBlocks);
+-            maxBps = std::max(BR, maxBps);
++            maxBps = std::max((int32_t)std::min(BR, (int64_t)INT32_MAX), maxBps);
+             maxDPBBlocks = std::max(maxDPBBlocks, DPB);
+         }
+ 
