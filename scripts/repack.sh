@@ -367,6 +367,7 @@ if $avc_fix; then name+=-avc-fixed; fi
 if $source_fixes; then name+=-source-fixed; fi
 if $audio_policy_fix; then name+=-audio-fixed; fi
 if $front_panel; then name+=-panel; fi
+if $log_rules; then name+=-logs; fi
 if $remote_keymap; then name+=-remote; fi
 if $fuse_bpf_off; then name+=-storage; fi
 name+=-rockchip-super.raw.img

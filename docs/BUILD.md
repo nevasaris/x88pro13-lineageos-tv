@@ -118,7 +118,27 @@ Before writing the image, the repack:
 - lists every APK by package ID and requires the TV launcher, LineageOS Setup Wizard and TV Provision
 - fails if any GApps are present (two LineageOS overlays with Google package names are allowed; they contain no apps)
 
-The output is named `lineage-source-fixed-audio-fixed-panel-remote-storage-rockchip-super.raw.img`; turned-off changes drop out of the name. Its hash is written to `SHA256SUMS` in the output directory. Filesystem timestamps and UUIDs change on every run, so each repack gets a different hash.
+The output is named `lineage-source-fixed-audio-fixed-panel-logs-remote-storage-rockchip-super.raw.img`; turned-off changes drop out of the name. Its hash is written to `SHA256SUMS` in the output directory. Filesystem timestamps and UUIDs change on every run, so each repack gets a different hash.
+
+### Check the SELinux policy
+
+Init compiles the vendor policy together with the system policy at every boot, so a policy that does not compile stops the box from booting. Before flashing, compile the new vendor policy on a box that runs the same system image (root ADB), with init's options:
+
+```bash
+M=$(mktemp -d); T=$(mktemp -d)
+sudo mount -o loop,ro,noload out/base/work/vendor.img "$M"
+cp "$M"/etc/selinux/vendor_sepolicy.cil "$M"/etc/selinux/plat_pub_versioned.cil "$T"/
+sudo umount "$M"
+adb root
+adb push "$T"/vendor_sepolicy.cil "$T"/plat_pub_versioned.cil /data/local/tmp/
+adb shell 'cd /data/local/tmp && secilc -m -M true -G -N -c 30 \
+  /system/etc/selinux/plat_sepolicy.cil /system/etc/selinux/mapping/33.0.cil \
+  /system/etc/selinux/mapping/33.0.compat.cil \
+  /system_ext/etc/selinux/system_ext_sepolicy.cil /system_ext/etc/selinux/mapping/33.0.cil \
+  /product/etc/selinux/product_sepolicy.cil /product/etc/selinux/mapping/33.0.cil \
+  plat_pub_versioned.cil vendor_sepolicy.cil -o check.pol -f /dev/null && echo COMPILES
+  rm -f check.pol vendor_sepolicy.cil plat_pub_versioned.cil'
+```
 
 ## 4. Merge `system`
 
@@ -151,7 +171,7 @@ Each command uses the previous step's output and the hash from its `SHA256SUMS`:
 bash scripts/repack.sh --source-fixes --system-sha256 SYSTEM_HASH \
   SYSTEM.img out/stock/super.raw.img out/tools/aapt2 out/ref/base
 bash scripts/repack-merged-system.sh \
-  out/ref/base/lineage-source-fixed-audio-fixed-panel-remote-storage-rockchip-super.raw.img BASE_HASH out/ref/merged
+  out/ref/base/lineage-source-fixed-audio-fixed-panel-logs-remote-storage-rockchip-super.raw.img BASE_HASH out/ref/merged
 bash scripts/repack-gapps-test.sh --gsf-first --no-google-setup \
   out/ref/merged/lineage-merged-system-test-rockchip-super.raw.img MERGED_HASH MINDTHEGAPPS_ZIP out/tools/aapt2 out/ref/gapps
 ```
@@ -164,7 +184,7 @@ Keep a verified no-GApps image for rollback.
 - compiles the service to Java 8 bytecode and converts it with D8 from the R8 jar
 - extracts `libled.so` from the stock `super` and checks its pinned hash
 
-The service starts once boot completes, as user `shell` in its own SELinux domain `x88_front_panel`, with ART's JIT turned off. The domain can open only the panel device, read the two link-state files, and query the time zone and the 12/24-hour setting. To run `settings` it may start other platform programs, but they stay in the same restricted domain. It has been tested under enforcing SELinux.
+The service starts once boot completes, as user `shell` in its own SELinux domain `x88_front_panel`, with ART's JIT turned off. The domain can open only the panel device, read the `carrier` link-state file of `wlan0` and `eth0`, and query the time zone and the 12/24-hour setting. To run `settings` it may start other platform programs, but they stay in the same restricted domain. It has been tested under enforcing SELinux.
 
 - **Clock:** the display follows wall time and redraws at every minute boundary. A background worker reads the time zone and the 12/24-hour setting at startup and then about once a minute. If a read fails, the last good value is kept.
 - **Icons:** Wi-Fi and LAN link state is checked every 5 s. An icon is rewritten only when it changes, and on every clock redraw.

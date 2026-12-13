@@ -5,7 +5,9 @@ umask 077
 src=$(cd -- "$(dirname -- "$0")" && pwd)
 stock=$(realpath -e -- "$1")
 r8=$(realpath -e -- "$2")
-printf '%s  %s\n' 204b2fc2b0f4e888dc0ef748b58090def1bf4185068d36abbb94841dbc7107a8 "$r8" | sha256sum -c --quiet -
+r8_sha256=$(awk '$2 == "r8-8.9.35.jar" { print $1 }' "$src/../inputs.sha256")
+[[ $r8_sha256 =~ ^[0-9a-f]{64}$ ]]
+printf '%s  %s\n' "$r8_sha256" "$r8" | sha256sum -c --quiet -
 mkdir -- "$3"
 cd -- "$3"
 mkdir classes

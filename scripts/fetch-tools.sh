@@ -18,7 +18,8 @@ bt_url=https://dl.google.com/android/repository/build-tools_r35_linux.zip
 bt_sha256=bd3a4966912eb8b30ed0d00b0cda6b6543b949d5ffe00bea54c04c81e1561d88
 aapt2_sha256=d1096e11aba9c974644369ee3c50d239acac3f3428ffa928e5b9c14dfb7a57de
 r8_url=https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.9.35/r8-8.9.35.jar
-r8_sha256=204b2fc2b0f4e888dc0ef748b58090def1bf4185068d36abbb94841dbc7107a8
+r8_sha256=$(awk '$2 == "r8-8.9.35.jar" { print $1 }' "$repo/inputs.sha256")
+[[ $r8_sha256 =~ ^[0-9a-f]{64}$ ]]
 
 # Prints ok, missing or wrong for an installed file.
 state() {

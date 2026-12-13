@@ -1,8 +1,8 @@
 ; Front-panel clock service: X88 additions to the Black stock vendor policy.
 ; scripts/repack.sh appends this file to /vendor/etc/selinux/vendor_sepolicy.cil (with vendor-logs.cil).
 ; Init compiles it together with the GSI platform policy at every boot (the stock precompiled policy
-; in /odm does not match the GSI), so a syntax error here stops the box from booting: compile it on
-; the box before flashing (docs/BUILD.md). Public platform types use their API 33 names (*_33_0);
+; in /odm does not match the GSI), so a syntax error here stops the box from booting: check it on
+; the box before flashing (docs/BUILD.md, "Check the SELinux policy"). Public platform types use their API 33 names (*_33_0);
 ; types newer than API 33 use their platform names.
 
 ; Front-panel clock service: its own domain instead of shell.
@@ -57,13 +57,20 @@
 (allow system_server_33_0 x88_front_panel (fifo_file (read write getattr)))
 
 ; Wi-Fi and LAN link state. On this board the two carrier files have the generic sysfs label;
-; give just them their own label so the service cannot read other sysfs files. The path prefixes
-; also cover carrier_changes, carrier_up_count and carrier_down_count.
+; give just them their own label so the service cannot read other sysfs files. genfscon paths are
+; prefixes, so carrier_changes, carrier_up_count and carrier_down_count are set back to sysfs
+; below (the longest matching path wins).
 (type x88_net_carrier)
 (roletype object_r x88_net_carrier)
 (typeattributeset fs_type (x88_net_carrier))
 (typeattributeset sysfs_type (x88_net_carrier))
 (genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc0/mmc0:8800/mmc0:8800:1/net/wlan0/carrier" (u object_r x88_net_carrier ((s0) (s0))))
 (genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier" (u object_r x88_net_carrier ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc0/mmc0:8800/mmc0:8800:1/net/wlan0/carrier_changes" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc0/mmc0:8800/mmc0:8800:1/net/wlan0/carrier_up_count" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc0/mmc0:8800/mmc0:8800:1/net/wlan0/carrier_down_count" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier_changes" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier_up_count" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier_down_count" (u object_r sysfs ((s0) (s0))))
 (allow x88_front_panel sysfs_net_33_0 (dir (search)))
 (allow x88_front_panel x88_net_carrier (file (read getattr open)))
