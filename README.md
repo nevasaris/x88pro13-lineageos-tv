@@ -34,7 +34,7 @@ Known issues and open work are tracked in [Issues](https://github.com/nevasaris/
 
 You must obtain these yourself; they are not redistributable here:
 
-- The stock firmware (`Black-20250306` RKFW image) and anything extracted from it, including the vendor partitions and the front-panel library `libled.so`
+- The stock firmware (`Black-20250306` RKFW image, from the seller's [X88 series firmware page](https://boxput.notion.site/X88-Series-Fireware-6f707e5e9b06413aac2df3dc291e67aa)) and anything extracted from it, including the vendor partitions and the front-panel library `libled.so`
 - MindTheGapps and any Google apps
 - Built `system.img` or `super` images
 

@@ -41,7 +41,7 @@ Built with the repack scripts in this repository from the inputs in [`inputs.sha
 
 ### Stock firmware and backups
 
-- **Full stock restore:** the Black 2025-03-06 RKFW factory image (`Black-20250306.verified.RKFW.img`, SHA-256 in [`inputs.sha256`](../inputs.sha256)) via Loader. It was tested on this box and may erase userdata.
+- **Full stock restore:** the Black 2025-03-06 RKFW factory image (`Black-20250306.verified.RKFW.img`, SHA-256 in [`inputs.sha256`](../inputs.sha256)) via Loader. Download `X88 PRO 13 Black RK3528 20250306 img.zip` (under "X88 PRO 13 Black RK3528", version 1) from the seller's [X88 series firmware page](https://boxput.notion.site/X88-Series-Fireware-6f707e5e9b06413aac2df3dc291e67aa); the ZIP holds one image whose SHA-256 matches the pin. Check it before use. It was tested on this box and may erase userdata.
 - **Back up before changing boot.** Read partitions with rooted ADB (`dd` from `/dev/block/by-name/…`) and hash them on the box and on the host. Don't rely on Loader `rl` readbacks: on this box, reads of boot reported success but returned `0xCC` after the first 7 MiB.
 - The `security` partition may hold device-specific secrets; never publish partition backups.
 
