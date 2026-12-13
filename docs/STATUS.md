@@ -1,6 +1,6 @@
 # Current status
 
-The reference image is the optional GApps variant built with the repack recipe in [build](BUILD.md#optional-mindthegapps-test-image): LineageOS 22.2 TV from source with both patches, merged `system`, corrected audio policy, front-panel service, `a604:0715` remote key layout and the app storage property, plus MindTheGapps ATV minimal with `--gsf-first --no-google-setup`. F-Droid and VLC are not bundled. Reference `super` SHA-256: `abfc086745be12a5563113f1780add7cbd58bf37c6d78e61047f6ee16f0bb21d`. The box also runs a boot image identical to stock except for the Wi-Fi country (`CN` → `LT`); see [flashing](FLASHING.md#what-gets-written). Evidence for every item is in [test results](TESTS.md).
+The reference image is the optional GApps variant built with the repack recipe in [build](BUILD.md#5-add-gapps-optional): LineageOS 22.2 TV from source with both patches, merged `system`, corrected audio policy, front-panel service, `a604:0715` remote key layout and the app storage property, plus MindTheGapps ATV minimal with `--gsf-first --no-google-setup`. F-Droid and VLC are not bundled. Reference `super` SHA-256: `abfc086745be12a5563113f1780add7cbd58bf37c6d78e61047f6ee16f0bb21d`. The box also runs a boot image identical to stock except for the Wi-Fi country (`CN` → `LT`); see [flashing](FLASHING.md#what-gets-written). Evidence for every item is in [test results](TESTS.md).
 
 ## Component status
 
@@ -16,7 +16,7 @@ Evidence is from the reference image unless the row names an earlier build; deta
 | Clock and network indicators | 🟢 Working | Rewritten helper visually confirmed; clock remained correct through display sleep. |
 | Sleep and wake | 🟢 Working | Remote restored the picture. Display sleep only; the kernel does not suspend. |
 | Ethernet | 🟢 Working | Ethernet preferred when connected; Wi-Fi reconnected after unplugging. Throughput unmeasured. |
-| Wi-Fi | 🟡 Partial | Works on the reference image. An earlier build joined DFS channel 104 with region `LT`; non-DFS 5 GHz is unverified (#1). |
+| Wi-Fi | 🟢 Working | 5 GHz with region `LT` on DFS channel 104 (earlier build) and non-DFS channel 36 (reference image), reconnecting after reboot. 2.4 GHz and throughput unmeasured. |
 | Bluetooth controller | 🟢 Working | No recurrence of the SeekWave startup abort in the recorded check. |
 | Bluetooth audio | 🟡 Partial | A2DP worked with the temporary audio policy; listening and reconnect with the permanent policy remain open. |
 | H.264 hardware decoding | 🟢 Working | Earlier source-fixed build (`1079e5a6…3816`): short 4K and 1080p High 10 clips, about 22 minutes of Kodi hardware decoding. |
@@ -32,4 +32,4 @@ Evidence is from the reference image unless the row names an earlier build; deta
 
 ## Not yet verified
 
-Non-DFS 5 GHz Wi-Fi (#1), Bluetooth audio with the permanent audio policy (pause, reconnect, switching back to HDMI), the separate Rockchip BLE remote microphone path, 4K HDMI output, HDR, HDMI-CEC, VP9 and HEVC Main 10 playback, sustained 4K decoding, and long idle periods. Avoid the **All Files Access** settings screen until it is checked on this build; it restarted the framework on the earlier ODS image.
+Bluetooth audio with the permanent audio policy (pause, reconnect, switching back to HDMI), the separate Rockchip BLE remote microphone path, 4K HDMI output, HDR, HDMI-CEC, VP9 and HEVC Main 10 playback, sustained 4K decoding, and long idle periods. Avoid the **All Files Access** settings screen until it is checked on this build; it restarted the framework on the earlier ODS image.
