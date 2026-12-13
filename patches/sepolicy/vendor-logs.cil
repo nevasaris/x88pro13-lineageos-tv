@@ -1,0 +1,19 @@
+; SeekWave vendor debug logs: keep them denied and keep the denials out of the audit log.
+; scripts/repack.sh appends this file to /vendor/etc/selinux/vendor_sepolicy.cil.
+; The kernel allows 5 audit messages per second. Both writers retry several times a second, so
+; without these rules they use up the budget and every other denial is lost.
+
+; Wi-Fi driver: a kernel worker writes a modem log to /data/log000, log001, ... (a counter, so the
+; names cannot be listed). system_data_root_file labels only /data itself and files created directly
+; in it, which the kernel never needs to write; this hides only those kernel accesses.
+(dontaudit kernel_33_0 system_data_root_file_33_0 (dir (write add_name)))
+(dontaudit kernel_33_0 system_data_root_file_33_0 (file (create read write append open getattr)))
+
+; Bluetooth HAL: appends to /data/misc/bluedroid/skwlog.log. A name-based type transition gives that
+; one file its own type, so only it is silenced. A file created before these rules keeps its old
+; label: delete it once (docs/BUILD.md).
+(type x88_skw_bt_log_file)
+(roletype object_r x88_skw_bt_log_file)
+(typeattributeset file_type (x88_skw_bt_log_file))
+(typetransition hal_bluetooth_default bluetooth_data_file_33_0 file "skwlog.log" x88_skw_bt_log_file)
+(dontaudit hal_bluetooth_default x88_skw_bt_log_file (file (create read write append open getattr)))

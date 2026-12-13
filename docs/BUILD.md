@@ -96,12 +96,13 @@ With `--source-fixes`, `repack.sh` runs these checks itself and stops if any fai
 
 ### What the repack changes
 
-`repack.sh` takes `vendor`, `vendor_dlkm`, `odm`, `odm_dlkm` and `system_dlkm` from the stock `super` and checks them against pinned hashes. It copies them unchanged, except for the audio policy fix in `vendor`. Every change below is on by default, keeps the original file's owner, mode and SELinux label, and is checked again in the packed image.
+`repack.sh` takes `vendor`, `vendor_dlkm`, `odm`, `odm_dlkm` and `system_dlkm` from the stock `super` and checks them against pinned hashes. It copies them unchanged, except for three files in `vendor`: the audio policy, the SELinux policy and the file labels. Every change below is on by default, keeps the original file's owner, mode and SELinux label, and is checked again in the packed image.
 
 | Change | What and why | Turn off with |
 | --- | --- | --- |
 | Audio policy | [`black-audio-policy.py`](../patches/black-audio-policy.py) moves Rockchip's `blehid` remote-microphone module into the main policy and declares it a built-in mic, which LineageOS recognizes. HDMI, Bluetooth and USB routes are unchanged. Input and output hashes are pinned. Based on [BigShoots' UR02 mic policy](https://github.com/BigShoots/X88_Pro_13_AOSP_AndroidTV_ROM/blob/main/release/v58-notes.md). | `--no-audio-policy-fix` |
-| Front-panel clock | Adds the clock and Wi-Fi/LAN indicator service and the stock `libled.so` it drives. See [front-panel service](#front-panel-service). | `--no-front-panel` |
+| Front-panel clock | Adds the clock and Wi-Fi/LAN indicator service and the stock `libled.so` it drives. It runs in its own SELinux domain: [`front-panel.cil`](../patches/sepolicy/front-panel.cil) is appended to the vendor policy, and `/dev/LED_HT1628` and the two network `carrier` files get their own labels. See [front-panel service](#front-panel-service). | `--no-front-panel` |
+| Vendor log rules | [`vendor-logs.cil`](../patches/sepolicy/vendor-logs.cil) keeps the SeekWave Wi-Fi driver's `/data/log000`, `log001`, … and the Bluetooth HAL's `skwlog.log` writes denied and out of the audit log. Both retry several times a second and would otherwise use up the kernel's 5 audit messages per second, hiding every other denial. Only matters once SELinux is enforcing. A `skwlog.log` created before these rules keeps its old label: delete it once with root ADB (`rm /data/misc/bluedroid/skwlog.log`). Old `/data/log00*` files can be deleted too, to free space. | `--no-log-rules` |
 | Remote OK button | Adds `Vendor_a604_Product_0715.kl`, a copy of `Generic.kl` that maps Enter to `DPAD_CENTER`. It affects only the USB remote dongle `a604:0715`. | `--no-remote-keymap` |
 | App storage | Appends `ro.fuse.bpf.enabled=false` to `/system/build.prop`. The stock 5.10.157 kernel reports FUSE-BPF support, but Android 15 never loads the program. Without the property, apps can't open their own `Android/data` and `Android/obb` folders. | `--keep-fuse-bpf` |
 
@@ -163,7 +164,7 @@ Keep a verified no-GApps image for rollback.
 - compiles the service to Java 8 bytecode and converts it with D8 from the R8 jar
 - extracts `libled.so` from the stock `super` and checks its pinned hash
 
-The service starts as `shell` once boot completes.
+The service starts once boot completes, as user `shell` in its own SELinux domain `x88_front_panel`, with ART's JIT turned off. The domain can open only the panel device, read the two link-state files, and query the time zone and the 12/24-hour setting. To run `settings` it may start other platform programs, but they stay in the same restricted domain. It has been tested under enforcing SELinux.
 
 - **Clock:** the display follows wall time and redraws at every minute boundary. A background worker reads the time zone and the 12/24-hour setting at startup and then about once a minute. If a read fails, the last good value is kept.
 - **Icons:** Wi-Fi and LAN link state is checked every 5 s. An icon is rewritten only when it changes, and on every clock redraw.
