@@ -38,6 +38,8 @@ You must obtain these yourself; they are not redistributable here:
 - MindTheGapps and any Google apps
 - Built `system.img` or `super` images
 
+The two build tools, `aapt2` and Google's R8 jar, are downloaded and checked by `scripts/fetch-tools.sh`. Where to get each input and where to put it: [build requirements](docs/BUILD.md#requirements).
+
 Pinned SHA-256 hashes of the expected inputs are in [`inputs.sha256`](inputs.sha256).
 
 ## Documentation

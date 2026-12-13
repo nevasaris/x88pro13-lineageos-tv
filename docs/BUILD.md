@@ -14,18 +14,40 @@ The [reference image](STATUS.md) runs all five steps. Every step works offline a
 
 ## Requirements
 
-**Inputs** (none are in this repository):
+**Build tools.** One command downloads both from Google into `out/tools/` and checks their pinned SHA-256:
+
+```bash
+bash scripts/fetch-tools.sh
+```
+
+| Tool | Used for | Source |
+| --- | --- | --- |
+| `aapt2` | Listing the apps in each image | Android SDK Build Tools 35.0.0 for Linux. The zip also matches the SHA-1 in Google's SDK repository index. |
+| `r8-8.9.35.jar` | Building the front-panel service | Google Maven. `repack.sh` looks for it in `out/tools/`; set `X88_R8_JAR` to use another path. |
+
+**Inputs you download yourself** (not redistributable):
 
 | Input | Where to get it |
 | --- | --- |
 | Black 2025-03-06 stock firmware | The seller's page; see [flashing](FLASHING.md#stock-firmware-and-backups). SHA-256 in [`inputs.sha256`](../inputs.sha256). |
-| `aapt2` | Android SDK Build Tools 35.0.0. Check the archive against the SDK repository checksum. |
-| R8 8.9.35 jar | [Google Maven](https://dl.google.com/dl/android/maven2/com/android/tools/r8/8.9.35/r8-8.9.35.jar). Put it at `out/tools/r8-8.9.35.jar`, or set `X88_R8_JAR`. Pinned by SHA-256. Only needed for the front-panel service. |
 | MindTheGapps 15 ARM64 ATV minimal `20261128_212610` | MindTheGapps releases. Pinned by SHA-256. Only needed for step 5. |
 
-**Repack host:** Linux with `sudo`, `rsync`, `debugfs`, `mke2fs`, `e2fsck`, `getfattr`, `setfattr`, Python 3 and JDK 17. You also need the Android tools `lpmake`, `lpunpack`, `lpdump` and `simg2img`, for example from your distribution's `android-tools` package. The scripts run `sudo -n` for loop mounts and for copies that keep ownership and SELinux labels, so run `sudo -v` first.
+**Repack host:** Linux with `curl`, `unzip`, `sudo`, `rsync`, `debugfs`, `mke2fs`, `e2fsck`, `getfattr`, `setfattr`, Python 3 and JDK 17. You also need the Android tools `lpmake`, `lpunpack`, `lpdump` and `simg2img`, for example from your distribution's `android-tools` package. The scripts run `sudo -n` for loop mounts and for copies that keep ownership and SELinux labels, so run `sudo -v` first.
 
-Put all output under `out/`, which git ignores. Every script refuses to write into an existing output directory.
+Keep inputs and outputs under `out/`, which git ignores. A suggested layout:
+
+```
+out/
+  inputs/
+    system.img        # step 1 output
+    FIRMWARE.img      # stock Black 20250306 RKFW image
+    MindTheGapps-15.0.0-arm64-ATV-minimal-20261128_212610.zip   # step 5 only
+  tools/              # filled by scripts/fetch-tools.sh
+    aapt2
+    r8-8.9.35.jar
+```
+
+The build scripts refuse to write into an existing output directory. `fetch-tools.sh` is the exception: `out/tools/` is a cache, and files already there with the right hash are kept.
 
 ## 1. Build the system image
 
@@ -61,7 +83,7 @@ Use this original stock `super` as the hardware input for step 3. Don't use a `s
 ```bash
 bash scripts/verify-gsi-image.sh --expect-bt-fix --expect-avc-source-fix SYSTEM.img
 bash scripts/repack.sh --source-fixes --system-sha256 SYSTEM_HASH \
-  SYSTEM.img out/stock/super.raw.img AAPT2 out/base
+  SYSTEM.img out/stock/super.raw.img out/tools/aapt2 out/base
 ```
 
 `verify-gsi-image.sh` is read-only. It checks:
@@ -109,7 +131,7 @@ Removes the unused `product` and `system_ext` partitions; the six remaining part
 
 ```bash
 bash scripts/repack-gapps-test.sh --gsf-first --no-google-setup \
-  MERGED_SUPER MERGED_HASH MINDTHEGAPPS_ZIP AAPT2 out/gapps
+  MERGED_SUPER MERGED_HASH MINDTHEGAPPS_ZIP out/tools/aapt2 out/gapps
 ```
 
 The script grows `system` by 640 MiB and copies in the MindTheGapps files. It never runs the ZIP's installer. It refuses files that would overwrite existing ones and checks file labels and the filesystem. It also requires Play Store, Play services, Google Services Framework (GSF), the TV launcher, LineageOS Setup Wizard and TV Provision. (`Tubesky.apk` is the TV Play Store.)
@@ -126,11 +148,11 @@ Each command uses the previous step's output and the hash from its `SHA256SUMS`:
 
 ```bash
 bash scripts/repack.sh --source-fixes --system-sha256 SYSTEM_HASH \
-  SYSTEM.img out/stock/super.raw.img AAPT2 out/ref/base
+  SYSTEM.img out/stock/super.raw.img out/tools/aapt2 out/ref/base
 bash scripts/repack-merged-system.sh \
   out/ref/base/lineage-source-fixed-audio-fixed-panel-remote-storage-rockchip-super.raw.img BASE_HASH out/ref/merged
 bash scripts/repack-gapps-test.sh --gsf-first --no-google-setup \
-  out/ref/merged/lineage-merged-system-test-rockchip-super.raw.img MERGED_HASH MINDTHEGAPPS_ZIP AAPT2 out/ref/gapps
+  out/ref/merged/lineage-merged-system-test-rockchip-super.raw.img MERGED_HASH MINDTHEGAPPS_ZIP out/tools/aapt2 out/ref/gapps
 ```
 
 Keep a verified no-GApps image for rollback.
@@ -184,7 +206,7 @@ To reproduce the earliest no-apps repack from the first build:
 
 ```bash
 bash scripts/repack.sh --no-audio-policy-fix --no-front-panel --no-remote-keymap --keep-fuse-bpf \
-  FIRST_BUILD/system.img out/stock/super.raw.img AAPT2 out/first
+  FIRST_BUILD/system.img out/stock/super.raw.img out/tools/aapt2 out/first
 ```
 
 Add `--avc-fix` to patch the AVC libraries in the binary. This works only with that exact first build.
