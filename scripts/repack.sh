@@ -8,6 +8,7 @@ source_fixes=false
 audio_policy_fix=true
 front_panel=true
 log_rules=true      # keep SeekWave debug-log denials out of the audit log
+hal_rules=true      # let Rockchip vendor services run under enforcing SELinux
 remote_keymap=true   # Enter->DPAD_CENTER keylayout for USB remote dongle a604:0715
 fuse_bpf_off=true
 system_sha256=23b5e4bcf52565dbfc33219c2f78f06f3e628819888548f0ccb3a125530fd328
@@ -18,6 +19,7 @@ while [[ ${1:-} == --* ]]; do
     --no-audio-policy-fix) audio_policy_fix=false ;; # keep vendor byte-identical for historical repacks
     --no-front-panel) front_panel=false ;;          # no front-panel service or its SELinux policy
     --no-log-rules) log_rules=false ;;              # no SELinux rules for the vendor debug logs
+    --no-hal-rules) hal_rules=false ;;              # no SELinux rules for the vendor services
     --no-remote-keymap) remote_keymap=false ;; # reproduce the earlier images without it
     --keep-fuse-bpf) fuse_bpf_off=false ;;    # reproduce images where apps lose Android/data access
     --system-sha256) shift; system_sha256=${1:?missing hash} ;;
@@ -26,7 +28,7 @@ while [[ ${1:-} == --* ]]; do
   shift
 done
 if [[ $# != 4 ]] || ! [[ $system_sha256 =~ ^[0-9a-f]{64}$ ]] || { $avc_fix && $source_fixes; }; then
-  echo "Usage: $0 [--avc-fix | --source-fixes] [--no-audio-policy-fix] [--no-front-panel] [--no-log-rules] [--no-remote-keymap] [--keep-fuse-bpf] [--system-sha256 HASH] SYSTEM.img HARDWARE_SUPER.raw.img AAPT2 NEW_OUTPUT_DIR" >&2
+  echo "Usage: $0 [--avc-fix | --source-fixes] [--no-audio-policy-fix] [--no-front-panel] [--no-log-rules] [--no-hal-rules] [--no-remote-keymap] [--keep-fuse-bpf] [--system-sha256 HASH] SYSTEM.img HARDWARE_SUPER.raw.img AAPT2 NEW_OUTPUT_DIR" >&2
   exit 2
 fi
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -92,7 +94,7 @@ d4cbc7e31d6adb702b6322f23f47e03d3ce2ff58f0e975e62aa16639cf0299e9  odm.img
 722c017c95d2fa5261066a498fa214fb412272c6136427783eb859a0a5f67510  system_dlkm.img
 EOF
 vendor_edit=false
-if $audio_policy_fix || $front_panel || $log_rules; then vendor_edit=true; fi
+if $audio_policy_fix || $front_panel || $log_rules || $hal_rules; then vendor_edit=true; fi
 # Prints a file's owner, group, mode and SELinux label. Fails if any of them cannot be read, so a
 # comparison never passes on two empty results.
 file_metadata() {
@@ -135,15 +137,19 @@ if $audio_policy_fix; then
   same_metadata "mnt/vendor-stock/$audio_xml" "$target"
   edited+=("$audio_xml")
 fi
-if $front_panel || $log_rules; then
+if $front_panel || $log_rules || $hal_rules; then
   # SELinux additions from patches/sepolicy/, appended to the stock vendor policy. Init compiles
-  # vendor_sepolicy.cil with the GSI policy at boot. The front panel also labels its device node.
+  # vendor_sepolicy.cil with the GSI policy at boot. The front panel and the vendor-service rules
+  # also label a device node each.
   : >sepolicy.add
   if $front_panel; then cat -- "$repo/patches/sepolicy/front-panel.cil" >>sepolicy.add; fi
   if $log_rules; then cat -- "$repo/patches/sepolicy/vendor-logs.cil" >>sepolicy.add; fi
+  if $hal_rules; then cat -- "$repo/patches/sepolicy/vendor-hals.cil" >>sepolicy.add; fi
   appends=("etc/selinux/vendor_sepolicy.cil:8040fc65346e29a6b8744a3e37c7d1a414e18e3aa14b50abe169413715020ae3:sepolicy.add")
-  if $front_panel; then
-    printf '\n/dev/LED_HT1628                u:object_r:x88_led_device:s0\n' >file_contexts.add
+  if $front_panel || $hal_rules; then
+    printf '\n' >file_contexts.add
+    if $front_panel; then printf '/dev/LED_HT1628                u:object_r:x88_led_device:s0\n' >>file_contexts.add; fi
+    if $hal_rules; then printf '/dev/rk_cec                    u:object_r:x88_cec_device:s0\n' >>file_contexts.add; fi
     appends+=("etc/selinux/vendor_file_contexts:a01ed6ca25031b34e59e2338d47b95cb646f3a1e675aba4feb1471f72286b52b:file_contexts.add")
   fi
   for pair in "${appends[@]}"; do
@@ -368,6 +374,7 @@ if $source_fixes; then name+=-source-fixed; fi
 if $audio_policy_fix; then name+=-audio-fixed; fi
 if $front_panel; then name+=-panel; fi
 if $log_rules; then name+=-logs; fi
+if $hal_rules; then name+=-hals; fi
 if $remote_keymap; then name+=-remote; fi
 if $fuse_bpf_off; then name+=-storage; fi
 name+=-rockchip-super.raw.img

@@ -1,6 +1,6 @@
 # Build
 
-Building a flashable image takes up to five steps. Each step reads the previous step's output and checks its SHA-256 first.
+Building a flashable image takes up to five steps, plus an optional boot image. Each step reads the previous step's output and checks its SHA-256 first.
 
 | Step | Script | Output | Needed |
 | --- | --- | --- | --- |
@@ -9,6 +9,7 @@ Building a flashable image takes up to five steps. Each step reads the previous 
 | 3. Verify and repack | [`scripts/repack.sh`](../scripts/repack.sh) | Flashable `super`, no GApps | Yes |
 | 4. Merge `system` | [`scripts/repack-merged-system.sh`](../scripts/repack-merged-system.sh) | `super` without unused partitions | For step 5 |
 | 5. Add GApps | [`scripts/repack-gapps-test.sh`](../scripts/repack-gapps-test.sh) | `super` with MindTheGapps | Optional |
+| Boot image | [`scripts/make-boot.py`](../scripts/make-boot.py) | `boot.img` with SELinux enforcing and your Wi-Fi country | Recommended |
 
 The [reference image](STATUS.md) runs all five steps. Every step works offline and never modifies its inputs. The checks are not a boot test. To flash the result, see [flashing](FLASHING.md).
 
@@ -103,6 +104,7 @@ With `--source-fixes`, `repack.sh` runs these checks itself and stops if any fai
 | Audio policy | [`black-audio-policy.py`](../patches/black-audio-policy.py) moves Rockchip's `blehid` remote-microphone module into the main policy and declares it a built-in mic, which LineageOS recognizes. HDMI, Bluetooth and USB routes are unchanged. Input and output hashes are pinned. Based on [BigShoots' UR02 mic policy](https://github.com/BigShoots/X88_Pro_13_AOSP_AndroidTV_ROM/blob/main/release/v58-notes.md). | `--no-audio-policy-fix` |
 | Front-panel clock | Adds the clock and Wi-Fi/LAN indicator service and the stock `libled.so` it drives. It runs in its own SELinux domain: [`front-panel.cil`](../patches/sepolicy/front-panel.cil) is appended to the vendor policy, and `/dev/LED_HT1628` and the two network `carrier` files get their own labels. See [front-panel service](#front-panel-service). | `--no-front-panel` |
 | Vendor log rules | [`vendor-logs.cil`](../patches/sepolicy/vendor-logs.cil) keeps the SeekWave Wi-Fi driver's `/data/log000`, `log001`, … and the Bluetooth HAL's `skwlog.log` writes denied and out of the audit log. Both retry several times a second and would otherwise use up the kernel's 5 audit messages per second, hiding every other denial. Only matters once SELinux is enforcing. A `skwlog.log` created before these rules keeps its old label: delete it once with root ADB (`rm /data/misc/bluedroid/skwlog.log`). Old `/data/log00*` files can be deleted too, to free space. | `--no-log-rules` |
+| Vendor service rules | [`vendor-hals.cil`](../patches/sepolicy/vendor-hals.cil) lets Rockchip services that the stock policy blocks run under enforcing SELinux: the HDMI-CEC service gets its own `/dev/rk_cec` label and its version property, the HDMI and USB cable-state (extcon) files get the label Android expects, the audio service may follow its `remote.txt` link, and KeyMint may read the serial number. Only matters once SELinux is enforcing. | `--no-hal-rules` |
 | Remote OK button | Adds `Vendor_a604_Product_0715.kl`, a copy of `Generic.kl` that maps Enter to `DPAD_CENTER`. It affects only the USB remote dongle `a604:0715`. | `--no-remote-keymap` |
 | App storage | Appends `ro.fuse.bpf.enabled=false` to `/system/build.prop`. The stock 5.10.157 kernel reports FUSE-BPF support, but Android 15 never loads the program. Without the property, apps can't open their own `Android/data` and `Android/obb` folders. | `--keep-fuse-bpf` |
 
@@ -118,7 +120,7 @@ Before writing the image, the repack:
 - lists every APK by package ID and requires the TV launcher, LineageOS Setup Wizard and TV Provision
 - fails if any GApps are present (two LineageOS overlays with Google package names are allowed; they contain no apps)
 
-The output is named `lineage-source-fixed-audio-fixed-panel-logs-remote-storage-rockchip-super.raw.img`; turned-off changes drop out of the name. Its hash is written to `SHA256SUMS` in the output directory. Filesystem timestamps and UUIDs change on every run, so each repack gets a different hash.
+The output is named `lineage-source-fixed-audio-fixed-panel-logs-hals-remote-storage-rockchip-super.raw.img`; turned-off changes drop out of the name. Its hash is written to `SHA256SUMS` in the output directory. Filesystem timestamps and UUIDs change on every run, so each repack gets a different hash.
 
 ### Check the SELinux policy
 
@@ -163,6 +165,21 @@ The reference image uses both options:
 
 Without these options the script builds the earlier variants that include Google's wizard. One Play services exception at boot remains ([#3](https://github.com/nevasaris/x88pro13-lineageos-tv/issues/3)). Test results are in [tests](TESTS.md#current-image-gsf-first-gapps-without-google-setup-wizard).
 
+## Boot image
+
+The stock boot image starts Android with SELinux permissive (`androidboot.selinux=permissive`) and the Wi-Fi country set to `CN`. `make-boot.py` copies the stock `boot.img`, checks its pinned SHA-256, and changes only the boot header's command line: it removes the permissive setting and sets the country you give. Kernel and ramdisk are unchanged.
+
+```bash
+python3 -I scripts/rkfw-extract.py FIRMWARE.img out/stock-boot boot
+mkdir -p out/boot
+python3 -I scripts/make-boot.py --country LT out/stock-boot/boot.img out/boot/boot-enforcing.img
+(cd out/boot && sha256sum boot-enforcing.img >SHA256SUMS)
+```
+
+With `--country LT` the hash is `c3c5758ca97889e2edfa2d289f96c6242b1f4e3b24e18119642beb773e65def0`, the tested image.
+
+Use your own two-letter country code. `--permissive` keeps SELinux permissive (development only). Before you flash it, read [flashing](FLASHING.md#what-gets-written): under enforcing, the UART shell can no longer turn on network ADB.
+
 ## Reference image, all steps
 
 Each command uses the previous step's output and the hash from its `SHA256SUMS`:
@@ -171,7 +188,7 @@ Each command uses the previous step's output and the hash from its `SHA256SUMS`:
 bash scripts/repack.sh --source-fixes --system-sha256 SYSTEM_HASH \
   SYSTEM.img out/stock/super.raw.img out/tools/aapt2 out/ref/base
 bash scripts/repack-merged-system.sh \
-  out/ref/base/lineage-source-fixed-audio-fixed-panel-logs-remote-storage-rockchip-super.raw.img BASE_HASH out/ref/merged
+  out/ref/base/lineage-source-fixed-audio-fixed-panel-logs-hals-remote-storage-rockchip-super.raw.img BASE_HASH out/ref/merged
 bash scripts/repack-gapps-test.sh --gsf-first --no-google-setup \
   out/ref/merged/lineage-merged-system-test-rockchip-super.raw.img MERGED_HASH MINDTHEGAPPS_ZIP out/tools/aapt2 out/ref/gapps
 ```
@@ -226,7 +243,7 @@ The "remote-apps" images bundled F-Droid and VLC. The tooling for that is not in
 To reproduce the earliest no-apps repack from the first build:
 
 ```bash
-bash scripts/repack.sh --no-audio-policy-fix --no-front-panel --no-remote-keymap --keep-fuse-bpf \
+bash scripts/repack.sh --no-audio-policy-fix --no-front-panel --no-log-rules --no-hal-rules --no-remote-keymap --keep-fuse-bpf \
   FIRST_BUILD/system.img out/stock/super.raw.img out/tools/aapt2 out/first
 ```
 

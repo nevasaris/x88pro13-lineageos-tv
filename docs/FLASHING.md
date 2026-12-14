@@ -7,7 +7,9 @@ Flashing replaces system software on your box. Keep a verified stock firmware im
 ## What gets written
 
 - **`super`**: a 4 GiB raw image holding `system` and the stock hardware partitions (`vendor`, `vendor_dlkm`, `odm`, `odm_dlkm`, `system_dlkm`). In the current merged layout, the `product` and `system_ext` trees live inside `system`. It contains no boot, recovery or userdata. It is not an RKFW factory image, Fastboot update ZIP or recovery ZIP.
-- **`boot`** (optional): the tested box runs the stock 2025-03-06 boot image with one change in the boot header command line, `androidboot.wificountrycode=CN` → `LT`, so Wi-Fi uses EU rules. Set the code for your own country. A `super`-only flash leaves boot alone. Keep the original boot image before changing it.
+- **`boot`** (recommended): the stock 2025-03-06 boot image with two changes in the boot header command line, made by [`make-boot.py`](../scripts/make-boot.py) (see [build](BUILD.md#boot-image)): `androidboot.selinux=permissive` is removed, so Android boots with SELinux enforcing, and `androidboot.wificountrycode=CN` is set to your country (the tested box uses `LT`, EU rules). A `super`-only flash leaves boot alone. Keep a copy of the boot image you are replacing.
+  - **Before the first enforcing boot**, if you use network ADB: with root ADB run `setprop persist.adb.tcp.port 5555`. Under enforcing, the UART shell may not set the ADB port, so this persistent setting is the way back in. Under enforcing, the UART shell also cannot run `ip`; `dumpsys connectivity | grep LinkAddresses` shows the address.
+  - **Write it** from Loader like `super`: `sudo rkdeveloptool ppt` must show `boot` at `0000C800` on the tested board, check the image with `(cd out/boot && sha256sum -c SHA256SUMS)`, then `sudo rkdeveloptool wlx boot "$img"` with the full path. To go back, write the saved image the same way. U-Boot on this box ignores keys on UART, so if Android does not start, reach Loader with the hidden button.
 
 ## Loader writes
 
@@ -50,5 +52,5 @@ Built with the repack scripts in this repository from the inputs in [`inputs.sha
 These settings were used for development on a trusted home network. They are **not safe** on other networks and are not a release configuration.
 
 - **UART:** 1500000 baud, 8N1, gives an Android shell.
-- **Network ADB without pairing:** the test images use `ro.adb.secure=0`. From the UART shell: `setprop service.adb.tcp.port 5555`, then `setprop ctl.restart adbd`; on the host, `adb connect <box-ip>:5555`. It does not survive a reboot. Never expose the port beyond a trusted LAN or forward it to the internet; use paired wireless debugging elsewhere.
+- **Network ADB without pairing:** the test images use `ro.adb.secure=0`. With the permissive boot image, from the UART shell: `setprop service.adb.tcp.port 5555`, then `setprop ctl.restart adbd`; on the host, `adb connect <box-ip>:5555`. It does not survive a reboot. With the enforcing boot image, set `persist.adb.tcp.port` instead, as root and before switching (see [what gets written](#what-gets-written)). Never expose the port beyond a trusted LAN or forward it to the internet; use paired wireless debugging elsewhere.
 - **Root:** after a reset, enable **Settings → System → Developer options → Rooted debugging** before `adb root`, and check `id -u` returns `0`.

@@ -57,18 +57,27 @@
 (allow system_server_33_0 x88_front_panel (fifo_file (read write getattr)))
 
 ; Wi-Fi and LAN link state. On this board the two carrier files have the generic sysfs label;
-; give just them their own label so the service cannot read other sysfs files. genfscon paths are
-; prefixes, so carrier_changes, carrier_up_count and carrier_down_count are set back to sysfs
-; below (the longest matching path wins).
+; give just them their own label so the service cannot read other sysfs files. The SD card and
+; Wi-Fi hosts probe in parallel, so the Wi-Fi host is mmc0 or mmc1 from boot to boot; all three
+; host numbers are listed. genfscon paths are prefixes, so carrier_changes, carrier_up_count and
+; carrier_down_count are set back to sysfs below (the longest matching path wins).
 (type x88_net_carrier)
 (roletype object_r x88_net_carrier)
 (typeattributeset fs_type (x88_net_carrier))
 (typeattributeset sysfs_type (x88_net_carrier))
 (genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc0/mmc0:8800/mmc0:8800:1/net/wlan0/carrier" (u object_r x88_net_carrier ((s0) (s0))))
-(genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier" (u object_r x88_net_carrier ((s0) (s0))))
 (genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc0/mmc0:8800/mmc0:8800:1/net/wlan0/carrier_changes" (u object_r sysfs ((s0) (s0))))
 (genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc0/mmc0:8800/mmc0:8800:1/net/wlan0/carrier_up_count" (u object_r sysfs ((s0) (s0))))
 (genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc0/mmc0:8800/mmc0:8800:1/net/wlan0/carrier_down_count" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc1/mmc1:8800/mmc1:8800:1/net/wlan0/carrier" (u object_r x88_net_carrier ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc1/mmc1:8800/mmc1:8800:1/net/wlan0/carrier_changes" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc1/mmc1:8800/mmc1:8800:1/net/wlan0/carrier_up_count" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc1/mmc1:8800/mmc1:8800:1/net/wlan0/carrier_down_count" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc2/mmc2:8800/mmc2:8800:1/net/wlan0/carrier" (u object_r x88_net_carrier ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc2/mmc2:8800/mmc2:8800:1/net/wlan0/carrier_changes" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc2/mmc2:8800/mmc2:8800:1/net/wlan0/carrier_up_count" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffc10000.mmc/mmc_host/mmc2/mmc2:8800/mmc2:8800:1/net/wlan0/carrier_down_count" (u object_r sysfs ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier" (u object_r x88_net_carrier ((s0) (s0))))
 (genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier_changes" (u object_r sysfs ((s0) (s0))))
 (genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier_up_count" (u object_r sysfs ((s0) (s0))))
 (genfscon sysfs "/devices/platform/ffbd0000.ethernet/net/eth0/carrier_down_count" (u object_r sysfs ((s0) (s0))))

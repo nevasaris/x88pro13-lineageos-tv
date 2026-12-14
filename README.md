@@ -4,7 +4,7 @@ An unofficial [LineageOS](https://lineageos.org/) 22.2 (Android 15) Android TV p
 
 > **Experimental.** Flashing needs Rockchip Loader access and, for recovery, a UART console. A wrong write can leave the box unbootable until you restore stock firmware. Flashing from stock is being retested on the current image. Read [flashing and rollback](docs/FLASHING.md) first.
 
-> **Development configuration.** The image is `userdebug` with SELinux permissive, and network ADB is unauthenticated when enabled. Do not use it where that matters.
+> **Development configuration.** The image is `userdebug`, and network ADB is unauthenticated when enabled. SELinux is enforcing only with the boot image from [`make-boot.py`](scripts/make-boot.py); the stock boot image runs permissive. Do not use it where that matters.
 
 **Tested hardware:** X88 Pro 13 "Black" variant, DDR4 V10 board, 4 GiB / 32 GB, SeekWave SV6160 Wi-Fi/Bluetooth, stock firmware dated 2025-03-06. Other boards sold under the same name may differ.
 
@@ -20,7 +20,7 @@ Working on the tested box (see [status](docs/STATUS.md) and [test results](docs/
 - Apps' own `Android/data` storage, with isolation between apps
 - Display sleep and remote wake
 
-Known issues and open work are tracked in [Issues](https://github.com/nevasaris/x88pro13-lineageos-tv/issues): Play services restarts once per boot on the GApps variant, and the debug setup is development-only (SELinux permissive).
+Known issues and open work are tracked in [Issues](https://github.com/nevasaris/x88pro13-lineageos-tv/issues): Play services restarts once per boot on the GApps variant, the debug setup is development-only (network ADB unauthenticated), and 10-bit AV1 video breaks the display (#7).
 
 ## What this repository provides
 
