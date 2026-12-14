@@ -11,6 +11,7 @@ log_rules=true      # keep SeekWave debug-log denials out of the audit log
 hal_rules=true      # let Rockchip vendor services run under enforcing SELinux
 remote_keymap=true   # Enter->DPAD_CENTER keylayout for USB remote dongle a604:0715
 fuse_bpf_off=true
+model_name=true     # show "X88 Pro 13" instead of "AOSP TV on ARM64" as the device model
 system_sha256=23b5e4bcf52565dbfc33219c2f78f06f3e628819888548f0ccb3a125530fd328
 while [[ ${1:-} == --* ]]; do
   case "$1" in
@@ -22,13 +23,14 @@ while [[ ${1:-} == --* ]]; do
     --no-hal-rules) hal_rules=false ;;              # no SELinux rules for the vendor services
     --no-remote-keymap) remote_keymap=false ;; # reproduce the earlier images without it
     --keep-fuse-bpf) fuse_bpf_off=false ;;    # reproduce images where apps lose Android/data access
+    --no-model-name) model_name=false ;;      # keep the GSI's model name
     --system-sha256) shift; system_sha256=${1:?missing hash} ;;
     *) echo "Unknown option $1" >&2; exit 2 ;;
   esac
   shift
 done
 if [[ $# != 4 ]] || ! [[ $system_sha256 =~ ^[0-9a-f]{64}$ ]] || { $avc_fix && $source_fixes; }; then
-  echo "Usage: $0 [--avc-fix | --source-fixes] [--no-audio-policy-fix] [--no-front-panel] [--no-log-rules] [--no-hal-rules] [--no-remote-keymap] [--keep-fuse-bpf] [--system-sha256 HASH] SYSTEM.img HARDWARE_SUPER.raw.img AAPT2 NEW_OUTPUT_DIR" >&2
+  echo "Usage: $0 [--avc-fix | --source-fixes] [--no-audio-policy-fix] [--no-front-panel] [--no-log-rules] [--no-hal-rules] [--no-remote-keymap] [--keep-fuse-bpf] [--no-model-name] [--system-sha256 HASH] SYSTEM.img HARDWARE_SUPER.raw.img AAPT2 NEW_OUTPUT_DIR" >&2
   exit 2
 fi
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -178,6 +180,29 @@ if $vendor_edit; then
   close_image mnt/vendor-stock
 fi
 cp --sparse=always -- "$system" system.img
+if $model_name; then
+  # Android takes ro.product.model from the product partition first. Edit the GSI's own
+  # product tree before it is copied, so both copies carry the same build.prop.
+  mount_image system.img mnt/system rw
+  prop=mnt/system/system/product/etc/build.prop
+  [[ -f "$prop" && ! -L "$prop" && $(stat -c %h -- "$prop") == 1 ]]
+  sudo -n cat -- "$prop" >product.build.prop.before
+  [[ $(grep -c '^ro\.product\.product\.model=' product.build.prop.before) == 1 ]]
+  sed 's/^ro\.product\.product\.model=.*$/ro.product.product.model=X88 Pro 13/' \
+    product.build.prop.before >product.build.prop.after
+  diff product.build.prop.before product.build.prop.after >product.build.prop.diff && {
+    echo 'Model edit did not change product build.prop' >&2; exit 1; } || true
+  [[ $(grep -c '^[<>]' product.build.prop.diff) == 2 ]]
+  metadata=$(stat -c '%u:%g:%a' -- "$prop")
+  sudo -n getfattr --only-values -n security.selinux -- "$prop" >product.build.prop.label.before
+  sudo -n tee -- "$prop" <product.build.prop.after >/dev/null
+  cmp -- product.build.prop.after <(sudo -n cat -- "$prop")
+  [[ $(stat -c '%u:%g:%a' -- "$prop") == "$metadata" ]]
+  cmp -- product.build.prop.label.before <(sudo -n getfattr --only-values -n security.selinux -- "$prop")
+  close_image mnt/system
+fi
+# The read-only copy below must leave system.img unchanged (the model edit above is the only one).
+system_copy_sha256=$(sha256sum -- system.img | cut -d' ' -f1)
 mount_image system.img mnt/system ro,noload
 for p in system_ext product; do
   # The Rockchip boot fstab explicitly mounts these partitions. Use only the GSI's own files.
@@ -213,7 +238,8 @@ for p in system_ext product; do
   close_image "mnt/$p"
 done
 close_image mnt/system
-cmp -- "$system" system.img
+[[ $(sha256sum -- system.img | cut -d' ' -f1) == "$system_copy_sha256" ]]
+if ! $model_name; then cmp -- "$system" system.img; fi
 if $front_panel; then
   bash "$repo/front-panel/build.sh" "$hardware_super" "$r8" front-panel
   mount_image system.img mnt/system rw
@@ -349,6 +375,14 @@ if $remote_keymap; then
   grep -Fxq 'key 28    DPAD_CENTER' mnt/system/system/usr/keylayout/Vendor_a604_Product_0715.kl
   close_image mnt/system
 fi
+if $model_name; then
+  mount_image verify/system.img mnt/system ro,noload
+  cmp -- product.build.prop.after <(sudo -n cat -- mnt/system/system/product/etc/build.prop)
+  close_image mnt/system
+  mount_image verify/product.img mnt/product ro,noload
+  cmp -- product.build.prop.after <(sudo -n cat -- mnt/product/etc/build.prop)
+  close_image mnt/product
+fi
 if $fuse_bpf_off; then
   mount_image verify/system.img mnt/system ro,noload
   sudo -n cat -- mnt/system/system/build.prop >build.prop.packed
@@ -377,6 +411,7 @@ if $log_rules; then name+=-logs; fi
 if $hal_rules; then name+=-hals; fi
 if $remote_keymap; then name+=-remote; fi
 if $fuse_bpf_off; then name+=-storage; fi
+if $model_name; then name+=-model; fi
 name+=-rockchip-super.raw.img
 mv -- super.raw.img "../$name"
 (cd .. && sha256sum -- "$name" | tee SHA256SUMS)

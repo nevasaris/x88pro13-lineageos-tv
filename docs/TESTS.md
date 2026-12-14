@@ -1,5 +1,14 @@
 # Test results
 
+## Model name
+
+The Dec 14 `system.img` (`3e594a0b…9bdf`) repacked with the model name change; GSF-first GApps `super` SHA-256 `0186a8db3282551c7db6dcef60b515dc151e9bed2f345ea8cf26d6b95637e274`. Flashed `super` only; the enforcing boot image and userdata were kept.
+
+| Scope | Result |
+| --- | --- |
+| Repack | The only change to the product `build.prop` was `ro.product.product.model=AOSP TV on ARM64` → `X88 Pro 13`; the packed `system` and `product` images both carry it. |
+| Boot | Boot completed under enforcing. `ro.product.model` is `X88 Pro 13`; `ro.product.brand` (`Android`), `ro.product.device` (`generic_arm64`), `ro.product.manufacturer` (`unknown`) and `ro.build.fingerprint` are unchanged. The user's device name setting was kept. |
+
 ## Software decoders kept on 8-bit output (#7)
 
 `system.img` SHA-256 `3e594a0b4bbc2112633e2aa5973b51a39163faf83f9c9ba0db5d24352b169bdf`, built with [`codec2-no-software-p010.patch`](../patches/codec2-no-software-p010.patch); GSF-first GApps `super` SHA-256 `8cb1ae83e622408e0957b78815c21c3d72814c165b7db217f883abf037288e34`. Flashed `super` only; the enforcing boot image and userdata were kept. Boot completed under enforcing.
