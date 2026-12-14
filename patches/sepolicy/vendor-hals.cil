@@ -1,0 +1,31 @@
+; Rockchip vendor services that the stock policy blocks under enforcing SELinux. The stock firmware
+; runs permissive, so these were never exercised. scripts/repack.sh appends this file to
+; /vendor/etc/selinux/vendor_sepolicy.cil.
+
+; HDMI-CEC service: /dev/rk_cec has no label of its own (it is "device", which no domain may open).
+; Label it (vendor_file_contexts) and let only the CEC service use it.
+(type x88_cec_device)
+(roletype object_r x88_cec_device)
+(typeattributeset dev_type (x88_cec_device))
+(allow hal_tv_cec_default x88_cec_device (chr_file (read write open ioctl getattr)))
+
+; The CEC service sets vendor.sys.hdmicec.version (vendor_cec_prop) at startup.
+(allow hal_tv_cec_default property_socket_33_0 (sock_file (write)))
+(allow hal_tv_cec_default init_33_0 (unix_stream_socket (connectto)))
+(allow hal_tv_cec_default vendor_cec_prop (property_service (set)))
+
+; system_server follows HDMI and USB cable state through extcon. The stock policy leaves these
+; sysfs nodes with the generic sysfs label, so the reads were denied; label them as Android expects.
+(genfscon sysfs "/devices/platform/ff8d0000.hdmi/extcon" (u object_r sysfs_extcon ((s0) (s0))))
+(genfscon sysfs "/devices/platform/ffdf0000.usb2-phy/extcon" (u object_r sysfs_extcon ((s0) (s0))))
+
+; Audio HAL: polls /data/vendor/HBG/remote.txt, a link to /vendor/etc/remote.txt (the remote's
+; voice settings), several times a second. Following the link was denied and flooded the audit log.
+(allow hal_audio_default vendor_data_file_33_0 (lnk_file (read)))
+
+; KeyMint reads ro.serialno for device ID attestation.
+(allow hal_keymint_default serialno_prop_33_0 (file (read open getattr map)))
+
+; tee-supplicant sets vendor.security.tee_supplicant, a vendor_default_prop that nothing reads.
+; Allowing it would mean allowing every vendor_default_prop; keep it denied and out of the log.
+(dontaudit tee_33_0 property_socket_33_0 (sock_file (write)))
