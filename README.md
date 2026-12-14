@@ -24,8 +24,8 @@ Known issues and open work are tracked in [Issues](https://github.com/nevasaris/
 
 ## What this repository provides
 
-- **Source patches** for LineageOS: a SeekWave SV6160 Bluetooth workaround and the upstream AVC bitrate overflow fix.
-- **A GSI build recipe** ([`gsi-recipe/`](gsi-recipe/README.md)) that syncs the pinned LineageOS 22.2 manifest, applies both patches and builds `system.img`.
+- **Source patches** for LineageOS: a SeekWave SV6160 Bluetooth workaround, the upstream AVC bitrate overflow fix, and 8-bit output for the software video decoders (#7).
+- **A GSI build recipe** ([`gsi-recipe/`](gsi-recipe/README.md)) that syncs the pinned LineageOS 22.2 manifest, applies the patches and builds `system.img`.
 - **Repack tooling** that verifies a built `system.img`, combines it with the verified stock hardware partitions, applies the device fixes (audio policy, front-panel service, remote key layout, app storage property) and produces a flashable `super` image, with optional MindTheGapps.
 - **A front-panel clock service** (Java, host-tested) that drives the stock display library.
 - **Documentation** of every test, the hardware, and how to flash and roll back.

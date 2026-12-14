@@ -52,7 +52,7 @@ The build scripts refuse to write into an existing output directory. `fetch-tool
 
 ## 1. Build the system image
 
-The [GSI recipe](../gsi-recipe/README.md) syncs the pinned LineageOS 22.2 manifest ([`upstream.xml`](../gsi-recipe/inputs/upstream.xml)), applies both patches as separate commits and builds `lineage_gsi_tv_arm64-bp1a-userdebug`. It needs a large x86-64 Linux host; see the recipe README for host requirements.
+The [GSI recipe](../gsi-recipe/README.md) syncs the pinned LineageOS 22.2 manifest ([`upstream.xml`](../gsi-recipe/inputs/upstream.xml)), applies the three patches as separate commits and builds `lineage_gsi_tv_arm64-bp1a-userdebug`. It needs a large x86-64 Linux host; see the recipe README for host requirements.
 
 ```bash
 bash gsi-recipe/build.sh /path/to/ssd/lineage-tv-build
@@ -62,9 +62,11 @@ bash gsi-recipe/build.sh /path/to/ssd/lineage-tv-build
 | --- | --- | --- | --- |
 | [`bluetooth-seekwave-sv6160.patch`](../patches/bluetooth-seekwave-sv6160.patch) | `packages/modules/Bluetooth` | `91f49c7b…0a78` | `47b9d656…1d19` |
 | [`avc-bitrate-source.patch`](../patches/avc-bitrate-source.patch) | `frameworks/av` | `c312a7ac…b82f` | `1d677ebe…5f30` |
+| [`codec2-no-software-p010.patch`](../patches/codec2-no-software-p010.patch) | `frameworks/av`, after the AVC patch | `c312a7ac…b82f` | `bdc94b72…7944` |
 
 - **Bluetooth:** stops the Bluetooth stack from crashing on the SV6160 controller's incomplete codec list. See [Bluetooth](BLUETOOTH.md).
 - **AVC:** [AOSP review 4043384](https://android-review.googlesource.com/c/platform/frameworks/av/+/4043384). It computes the H.264 bitrate in 64 bits and clamps it to `INT32_MAX`.
+- **Codec2 8-bit output:** the vendor graphics driver claims the Mali-450 can draw 10-bit P010 frames, but it can't. Android's software AV1 and VP9 decoders then hand it 10-bit frames, and SurfaceFlinger crashes (#7). The patch reports P010 and RGBA_1010102 as unsupported, so those decoders convert 10-bit video to 8-bit. Hardware decoders don't use this check; 10-bit HEVC through `c2.rk.hevc.decoder` already works.
 
 Each rebuild gives a different `system.img` hash. Use the hash the recipe prints in the steps below.
 

@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: nevasaris <nevasaris@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 03:05:44 +0200
+Subject: [PATCH] codec2: Keep software decoders on 8-bit output on X88 Pro 13
+
+The RK3528 vendor gralloc accepts P010 buffers with GPU sampling usage,
+so isHalPixelFormatSupported(P010) passes on this Android 13 vendor,
+but the Mali-450 GPU cannot sample P010. With 10-bit AV1 (dav1d, gav1)
+or VP9 (libvpx) content the software decoders then output P010, and
+SurfaceFlinger aborts in GaneshBackendTexture while mapping the buffer;
+consumers that import frames as GL textures get no picture.
+
+Report P010 and RGBA_1010102 (the decoders' next 10-bit choice) as
+unsupported, so 10-bit content from the software decoders is converted
+to 8-bit YV12. Only the software AV1 and VP9 decoders use this check;
+hardware decoders are unaffected.
+---
+ .../codec2/sfplugin/utils/Codec2CommonUtils.cpp | 17 +++++++++++------
+ 1 file changed, 11 insertions(+), 6 deletions(-)
+
+diff --git a/media/codec2/sfplugin/utils/Codec2CommonUtils.cpp b/media/codec2/sfplugin/utils/Codec2CommonUtils.cpp
+index aa87e976f91275f6a69f0a47a59f5513369e81b0..0591f7d1f8d17e008a904f3590d1af5a0449c5db 100644
+--- a/media/codec2/sfplugin/utils/Codec2CommonUtils.cpp
++++ b/media/codec2/sfplugin/utils/Codec2CommonUtils.cpp
+@@ -56,12 +56,11 @@ bool isAtLeastV() {
+ }
+ 
+ static bool isP010Allowed() {
+-    // The Vendor API level which is min(ro.product.first_api_level, ro.board.[first_]api_level).
+-    // This is the api level to which VSR requirement the device conform.
+-    static const int32_t kVendorApiLevel =
+-        base::GetIntProperty<int32_t>("ro.vendor.api_level", 0);
+-
+-    return kVendorApiLevel >= __ANDROID_API_T__;
++    // X88 Pro 13 (RK3528): the vendor gralloc reports P010 as GPU-sampleable, but the Mali-450
++    // cannot sample it. SurfaceFlinger then aborts in RenderEngine ("Failed to create a valid
++    // texture ... format:54") and SurfaceTexture consumers get no picture. Keep the software
++    // decoders on 8-bit output; the hardware decoders do not use this check.
++    return false;
+ }
+ 
+ static bool isP210Allowed() {
+@@ -83,6 +82,12 @@ bool isHalPixelFormatSupported(AHardwareBuffer_Format format) {
+         return false;
+     }
+ 
++    // RGBA_1010102 is the software decoders' next 10-bit choice after P010. The Mali-450
++    // (OpenGL ES 2.0) has no 10-bit textures either, so leave them only YV12.
++    if (format == (AHardwareBuffer_Format)HAL_PIXEL_FORMAT_RGBA_1010102) {
++        return false;
++    }
++
+     // P210 is not available before Android B
+     if (format == (AHardwareBuffer_Format)AHARDWAREBUFFER_FORMAT_YCbCr_P210 &&
+             !isP210Allowed()) {
+-- 
+2.56.1
+
