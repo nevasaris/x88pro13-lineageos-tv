@@ -25,7 +25,3 @@
 
 ; KeyMint reads ro.serialno for device ID attestation.
 (allow hal_keymint_default serialno_prop_33_0 (file (read open getattr map)))
-
-; tee-supplicant sets vendor.security.tee_supplicant, a vendor_default_prop that nothing reads.
-; Allowing it would mean allowing every vendor_default_prop; keep it denied and out of the log.
-(dontaudit tee_33_0 property_socket_33_0 (sock_file (write)))

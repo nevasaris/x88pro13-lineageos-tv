@@ -171,8 +171,12 @@ The stock boot image starts Android with SELinux permissive (`androidboot.selinu
 
 ```bash
 python3 -I scripts/rkfw-extract.py FIRMWARE.img out/stock-boot boot
+mkdir -p out/boot
 python3 -I scripts/make-boot.py --country LT out/stock-boot/boot.img out/boot/boot-enforcing.img
+(cd out/boot && sha256sum boot-enforcing.img >SHA256SUMS)
 ```
+
+With `--country LT` the hash is `c3c5758ca97889e2edfa2d289f96c6242b1f4e3b24e18119642beb773e65def0`, the tested image.
 
 Use your own two-letter country code. `--permissive` keeps SELinux permissive (development only). Before you flash it, read [flashing](FLASHING.md#what-gets-written): under enforcing, the UART shell can no longer turn on network ADB.
 
@@ -239,7 +243,7 @@ The "remote-apps" images bundled F-Droid and VLC. The tooling for that is not in
 To reproduce the earliest no-apps repack from the first build:
 
 ```bash
-bash scripts/repack.sh --no-audio-policy-fix --no-front-panel --no-remote-keymap --keep-fuse-bpf \
+bash scripts/repack.sh --no-audio-policy-fix --no-front-panel --no-log-rules --no-hal-rules --no-remote-keymap --keep-fuse-bpf \
   FIRST_BUILD/system.img out/stock/super.raw.img out/tools/aapt2 out/first
 ```
 

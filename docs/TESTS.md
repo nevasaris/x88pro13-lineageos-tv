@@ -2,14 +2,14 @@
 
 ## SELinux enforcing from boot (#2)
 
-`super` SHA-256 `a6a487238dc5a6d0f513bda0b9e2dae73b67fd09cdf83679221ec78b341b9411` (the recipe plus [`vendor-hals.cil`](../patches/sepolicy/vendor-hals.cil)) and `boot` from `make-boot.py --country LT`, SHA-256 `c3c5758ca97889e2edfa2d289f96c6242b1f4e3b24e18119642beb773e65def0`. Userdata kept; `persist.adb.tcp.port=5555` was set as root before the first enforcing boot.
+`super` SHA-256 `0294deb69310f58ae569278ad10fe13eb181a07e0305b7d29d2679f0fc54c3a1` (the recipe plus [`vendor-hals.cil`](../patches/sepolicy/vendor-hals.cil)) and `boot` from `make-boot.py --country LT`, SHA-256 `c3c5758ca97889e2edfa2d289f96c6242b1f4e3b24e18119642beb773e65def0`. Userdata kept; `persist.adb.tcp.port=5555` was set as root before the first enforcing boot.
 
 | Scope | Result |
 | --- | --- |
 | Boot | `getenforce` is `Enforcing` from the start and `/proc/cmdline` has no `androidboot.selinux`. Boot completed normally. `/dev/rk_cec` is `x88_cec_device`; the HDMI and USB extcon nodes are `sysfs_extcon`. |
-| Tester checks | On the first enforcing boot (before `vendor-hals.cil`): remote buttons and voice search, HDMI sound, Bluetooth audio, front-panel clock and Wi-Fi icon, Play Store, and an ordinary YouTube video all worked. On this image: voice search, and HDMI unplug and replug during playback with picture and sound returning. |
+| Tester checks | On this image, all passed: remote buttons, remote voice search, HDMI sound, HDMI unplug and replug during playback (picture and sound return), Bluetooth audio, front-panel clock and Wi-Fi icon, Play Store, and an ordinary YouTube video. |
 | Fixed denials | Without `vendor-hals.cil`, the audio HAL's reads of `/data/vendor/HBG/remote.txt` were denied about 20 times a second, and `audit_lost` reached 11243. The CEC service could not open `/dev/rk_cec` or set `vendor.sys.hdmicec.version`; `system_server` could not read the extcon cable names; KeyMint could not read `ro.serialno`. With it, a live load showed the CEC service running with the property set and no denials; after a full boot no audit messages were lost. |
-| Remaining denials | All logged, none tied to a visible fault: LineageOS lookups for display, touch and charging HALs the box doesn't have; vendor init settings for defaults (time zone, locale, orientation) and a few `chmod`/`chown`s; the Mali driver recording its version in a property; Bluetooth's state property and snoop log; `system_suspend` wakeup statistics; Rockchip's DRM service copying the serial number. |
+| Remaining denials | All logged, none tied to a visible fault: LineageOS lookups for display, touch and charging HALs the box doesn't have; vendor init settings for defaults (time zone, locale, orientation) and a few `chmod`/`chown`s; the Mali driver recording its version in a property; Bluetooth's state property and snoop log; `system_suspend` wakeup statistics; Rockchip's DRM service copying the serial number; `tee-supplicant` setting `vendor.security.tee_supplicant`, a property nothing reads. |
 | Not tested | HDMI-CEC with a CEC TV. |
 | Debug access | Under enforcing the UART shell may not set `service.adb.tcp.port` and gets no output from `ip`; `persist.adb.tcp.port` brings network ADB up on its own, and `dumpsys connectivity` shows the address. U-Boot ignores Ctrl+C on UART, so it is not a way into Loader. |
 | Kodi | *Root filesystem* in the file browser is denied (`untrusted_app` reading `/`), as on any enforcing Android device. A 10-bit AV1 file crashed the display; that is not SELinux, see #7. |
