@@ -219,6 +219,17 @@ On-device results are in [tests](TESTS.md).
 
 ## Build history
 
+### Codec2 8-bit output build (Dec 14)
+
+The recipe at `06e1b19`, with all three source patches. This is the `system.img` pinned in [`inputs.sha256`](../inputs.sha256). `verify-gsi-image.sh` passed; its checks don't cover the codec2 patch, which was tested on the box (see [tests](TESTS.md)).
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `system.img` | `3e594a0b4bbc2112633e2aa5973b51a39163faf83f9c9ba0db5d24352b169bdf` |
+| `lineage-source-fixed-audio-fixed-panel-logs-hals-remote-storage-rockchip-super.raw.img` | `4dc040aebc151a60e97633bc8b3e6c529c6dcdf6746015feeabdc7b5f3e7f51d` |
+| Merged `system` | `0ed3bf782b2afd45bbd84d0ea36f578ebedaaddb4d5f5e02e1d999ab90950a22` |
+| Flashed GSF-first GApps `super` | `8cb1ae83e622408e0957b78815c21c3d72814c165b7db217f883abf037288e34` |
+
 ### Patched source build (Dec 12)
 
 The first build with both source patches. Compared with the first build's manifest, only two projects changed revision: Bluetooth (`27425b9a…0ab1`) and `frameworks/av` (`54d6769d…defe1`). The binary checks show both fixes are present; they can't prove which base revision was used.

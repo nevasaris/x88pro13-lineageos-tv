@@ -1,5 +1,16 @@
 # Test results
 
+## Software decoders kept on 8-bit output (#7)
+
+`system.img` SHA-256 `3e594a0b4bbc2112633e2aa5973b51a39163faf83f9c9ba0db5d24352b169bdf`, built with [`codec2-no-software-p010.patch`](../patches/codec2-no-software-p010.patch); GSF-first GApps `super` SHA-256 `8cb1ae83e622408e0957b78815c21c3d72814c165b7db217f883abf037288e34`. Flashed `super` only; the enforcing boot image and userdata were kept. Boot completed under enforcing.
+
+| Scope | Result |
+| --- | --- |
+| Before | The same 1080p 10-bit AV1 file in Kodi: with both MediaCodec options on, SurfaceFlinger aborted on a P010 buffer and the UI restarted; with Surface off there was sound but no picture. |
+| After | With both MediaCodec options on, Kodi used `c2.android.av1-dav1d.decoder` and the tester confirmed picture and sound, with no crash. The log had no SurfaceFlinger abort or `UpdateTexImage` error. |
+| Performance | Playback is laggy. The RK3528 has no AV1 hardware decoder, so four Cortex-A53 cores decode and convert each 10-bit frame; dav1d started with 2 threads. This is a hardware limit, not a fault in the patch. |
+| Hardware decoders | Not affected by the patch; 10-bit HEVC through `c2.rk.hevc.decoder` played on the previous image and uses the same path. |
+
 ## SELinux enforcing from boot (#2)
 
 `super` SHA-256 `0294deb69310f58ae569278ad10fe13eb181a07e0305b7d29d2679f0fc54c3a1` (the recipe plus [`vendor-hals.cil`](../patches/sepolicy/vendor-hals.cil)) and `boot` from `make-boot.py --country LT`, SHA-256 `c3c5758ca97889e2edfa2d289f96c6242b1f4e3b24e18119642beb773e65def0`. Userdata kept; `persist.adb.tcp.port=5555` was set as root before the first enforcing boot.
@@ -12,7 +23,7 @@
 | Remaining denials | All logged, none tied to a visible fault: LineageOS lookups for display, touch and charging HALs the box doesn't have; vendor init settings for defaults (time zone, locale, orientation) and a few `chmod`/`chown`s; the Mali driver recording its version in a property; Bluetooth's state property and snoop log; `system_suspend` wakeup statistics; Rockchip's DRM service copying the serial number; `tee-supplicant` setting `vendor.security.tee_supplicant`, a property nothing reads. |
 | Not tested | HDMI-CEC with a CEC TV. |
 | Debug access | Under enforcing the UART shell may not set `service.adb.tcp.port` and gets no output from `ip`; `persist.adb.tcp.port` brings network ADB up on its own, and `dumpsys connectivity` shows the address. U-Boot ignores Ctrl+C on UART, so it is not a way into Loader. |
-| Kodi | *Root filesystem* in the file browser is denied (`untrusted_app` reading `/`), as on any enforcing Android device. A 10-bit AV1 file crashed the display; that is not SELinux, see #7. |
+| Kodi | *Root filesystem* in the file browser is denied (`untrusted_app` reading `/`), as on any enforcing Android device. A 10-bit AV1 file crashed the display; that is not SELinux, and is fixed in the section above (#7). |
 
 ## SELinux test image: front-panel domain and vendor log rules (#2)
 

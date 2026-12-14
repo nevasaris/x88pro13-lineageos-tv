@@ -20,7 +20,7 @@ Working on the tested box (see [status](docs/STATUS.md) and [test results](docs/
 - Apps' own `Android/data` storage, with isolation between apps
 - Display sleep and remote wake
 
-Known issues and open work are tracked in [Issues](https://github.com/nevasaris/x88pro13-lineageos-tv/issues): Play services restarts once per boot on the GApps variant, the debug setup is development-only (network ADB unauthenticated), and 10-bit AV1 video breaks the display (#7).
+Known issues and open work are tracked in [Issues](https://github.com/nevasaris/x88pro13-lineageos-tv/issues): Play services restarts once per boot on the GApps variant, the debug setup is development-only (network ADB unauthenticated), and 10-bit AV1 video plays only in software and lags (#7).
 
 ## What this repository provides
 
