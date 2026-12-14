@@ -1,6 +1,6 @@
 # LineageOS 22.2 TV for X88 Pro 13
 
-An unofficial [LineageOS](https://lineageos.org/) 22.2 (Android 15) Android TV port for the **X88 Pro 13** TV box (Rockchip RK3528). It pairs a LineageOS TV generic system image (`lineage_gsi_tv_arm64`), built from source with two small patches, with the box's own stock hardware partitions. This is **not** an official LineageOS release, and this repository contains **tools and documentation only**: no firmware, images or APKs.
+An unofficial [LineageOS](https://lineageos.org/) 22.2 (Android 15) Android TV port for the **X88 Pro 13** TV box (Rockchip RK3528). It pairs a LineageOS TV generic system image (`lineage_gsi_tv_arm64`), built from source with three small patches, with the box's own stock hardware partitions. This is **not** an official LineageOS release, and this repository contains **tools and documentation only**: no firmware, images or APKs.
 
 > **Experimental.** Flashing needs Rockchip Loader access and, for recovery, a UART console. A wrong write can leave the box unbootable until you restore stock firmware. Flashing from stock is being retested on the current image. Read [flashing and rollback](docs/FLASHING.md) first.
 
@@ -20,12 +20,12 @@ Working on the tested box (see [status](docs/STATUS.md) and [test results](docs/
 - Apps' own `Android/data` storage, with isolation between apps
 - Display sleep and remote wake
 
-Known issues and open work are tracked in [Issues](https://github.com/nevasaris/x88pro13-lineageos-tv/issues): Play services restarts once per boot on the GApps variant, the debug setup is development-only (network ADB unauthenticated), and 10-bit AV1 video breaks the display (#7).
+Known issues and open work are tracked in [Issues](https://github.com/nevasaris/x88pro13-lineageos-tv/issues): Play services restarts once per boot on the GApps variant, the debug setup is development-only (network ADB unauthenticated), and 10-bit AV1 video plays only in software and lags (#7).
 
 ## What this repository provides
 
-- **Source patches** for LineageOS: a SeekWave SV6160 Bluetooth workaround and the upstream AVC bitrate overflow fix.
-- **A GSI build recipe** ([`gsi-recipe/`](gsi-recipe/README.md)) that syncs the pinned LineageOS 22.2 manifest, applies both patches and builds `system.img`.
+- **Source patches** for LineageOS: a SeekWave SV6160 Bluetooth workaround, the upstream AVC bitrate overflow fix, and 8-bit output for the software video decoders (#7).
+- **A GSI build recipe** ([`gsi-recipe/`](gsi-recipe/README.md)) that syncs the pinned LineageOS 22.2 manifest, applies the patches and builds `system.img`.
 - **Repack tooling** that verifies a built `system.img`, combines it with the verified stock hardware partitions, applies the device fixes (audio policy, front-panel service, remote key layout, app storage property) and produces a flashable `super` image, with optional MindTheGapps.
 - **A front-panel clock service** (Java, host-tested) that drives the stock display library.
 - **Documentation** of every test, the hardware, and how to flash and roll back.

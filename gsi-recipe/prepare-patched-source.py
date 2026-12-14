@@ -7,9 +7,16 @@ from pathlib import Path
 import subprocess
 import xml.etree.ElementTree as ET
 
+# Project path -> (pinned base revision, [(patch file, SHA-256), ...]). Patches of one project are
+# applied in order, one commit each, and must touch different files: each is checked on the base.
 PATCHES = {
-    'packages/modules/Bluetooth': ('91f49c7bd4d27d157a6a57970cd2331dbd440a78', 'bluetooth-seekwave-sv6160.patch', '47b9d656475894b52efe9da7d45468197aef59b5a53a54af1a61245cdfcf1d19'),
-    'frameworks/av': ('c312a7accf37b3651974b6aac5a85a097705b82f', 'avc-bitrate-source.patch', '1d677ebec6fbbc9a5874a233b7fc5bdf55b4343df6aa4f87615c009930025f30'),
+    'packages/modules/Bluetooth': ('91f49c7bd4d27d157a6a57970cd2331dbd440a78', [
+        ('bluetooth-seekwave-sv6160.patch', '47b9d656475894b52efe9da7d45468197aef59b5a53a54af1a61245cdfcf1d19'),
+    ]),
+    'frameworks/av': ('c312a7accf37b3651974b6aac5a85a097705b82f', [
+        ('avc-bitrate-source.patch', '1d677ebec6fbbc9a5874a233b7fc5bdf55b4343df6aa4f87615c009930025f30'),
+        ('codec2-no-software-p010.patch', 'e4a4a7a5462ed1901c394fda8edbd74682314a4b9f49955587d03b061ca7e127'),
+    ]),
 }
 IDENTITY = ['-c', 'commit.gpgsign=false', '-c', 'user.name=LineageOS GSI Controller', '-c', 'user.email=lineage-gsi@localhost']
 UPSTREAM_SHA256 = '43d2c37294d3d55d926be1403be7f68b20e327a874198d1b5a1da5aa65435341'
@@ -38,9 +45,9 @@ def render(tree):
 def verify(inputs, manifest, src=None):
     baseline = normalized_xml(inputs / 'upstream.xml')
     if src is not None:
-        for path, (base, _, _) in PATCHES.items():
+        for path, (base, patches) in PATCHES.items():
             repo = src / path
-            if git(repo, 'rev-parse', 'HEAD^') != base or git(repo, 'status', '--porcelain'):
+            if git(repo, 'rev-parse', f'HEAD~{len(patches)}') != base or git(repo, 'status', '--porcelain'):
                 raise SystemExit(f'Patched revision or worktree failed verification: {path}')
             projects(baseline)[path].set('revision', git(repo, 'rev-parse', 'HEAD'))
     if render(baseline) != render(normalized_xml(manifest)):
@@ -51,11 +58,12 @@ def check_inputs(inputs):
     if hashlib.sha256((inputs / 'upstream.xml').read_bytes()).hexdigest() != UPSTREAM_SHA256:
         raise SystemExit('Manifest differs from the archived upstream manifest')
     tree = normalized_xml(inputs / 'upstream.xml')
-    for path, (base, file, digest) in PATCHES.items():
+    for path, (base, patches) in PATCHES.items():
         if projects(tree)[path].get('revision') != base:
             raise SystemExit(f'Wrong manifest base revision: {path}')
-        if hashlib.sha256((inputs / file).read_bytes()).hexdigest() != digest:
-            raise SystemExit(f'Patch differs from preflight: {file}')
+        for file, digest in patches:
+            if hashlib.sha256((inputs / file).read_bytes()).hexdigest() != digest:
+                raise SystemExit(f'Patch differs from preflight: {file}')
     return tree
 
 
@@ -69,25 +77,27 @@ def prepare(inputs, target):
 
 
 def apply(inputs, src):
-    # Check all project bases and both patches before touching either worktree.
-    for path, (base, file, digest) in PATCHES.items():
+    # Check all project bases and all patches before touching any worktree.
+    for path, (base, patches) in PATCHES.items():
         repo = src / path
-        patch = inputs / file
         if git(repo, 'rev-parse', 'HEAD') != base or git(repo, 'status', '--porcelain'):
             raise SystemExit(f'Wrong base revision or dirty worktree: {path}')
-        if hashlib.sha256(patch.read_bytes()).hexdigest() != digest:
-            raise SystemExit(f'Patch differs from preflight: {file}')
-        git(repo, 'apply', '--check', '--index', str(patch))
-    for path, (_, file, _) in PATCHES.items():
+        for file, digest in patches:
+            patch = inputs / file
+            if hashlib.sha256(patch.read_bytes()).hexdigest() != digest:
+                raise SystemExit(f'Patch differs from preflight: {file}')
+            git(repo, 'apply', '--check', '--index', str(patch))
+    for path, (_, patches) in PATCHES.items():
         repo = src / path
-        patch = inputs / file
-        if patch.read_bytes().startswith(b'From '):
-            git(repo, *IDENTITY, 'am', str(patch))
-        else:
-            git(repo, 'apply', '--index', str(patch))
-            git(repo, 'diff', '--cached', '--check')
-            git(repo, *IDENTITY, 'commit', '-m', 'Handle incomplete SeekWave SV6160 Bluetooth codec reply')
-        print(path, git(repo, 'log', '-1', '--format=%H %P %s'))
+        for file, _ in patches:
+            patch = inputs / file
+            if patch.read_bytes().startswith(b'From '):
+                git(repo, *IDENTITY, 'am', str(patch))
+            else:
+                git(repo, 'apply', '--index', str(patch))
+                git(repo, 'diff', '--cached', '--check')
+                git(repo, *IDENTITY, 'commit', '-m', 'Handle incomplete SeekWave SV6160 Bluetooth codec reply')
+            print(path, git(repo, 'log', '-1', '--format=%H %P %s'))
 
 
 def main():

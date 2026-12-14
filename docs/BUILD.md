@@ -52,7 +52,7 @@ The build scripts refuse to write into an existing output directory. `fetch-tool
 
 ## 1. Build the system image
 
-The [GSI recipe](../gsi-recipe/README.md) syncs the pinned LineageOS 22.2 manifest ([`upstream.xml`](../gsi-recipe/inputs/upstream.xml)), applies both patches as separate commits and builds `lineage_gsi_tv_arm64-bp1a-userdebug`. It needs a large x86-64 Linux host; see the recipe README for host requirements.
+The [GSI recipe](../gsi-recipe/README.md) syncs the pinned LineageOS 22.2 manifest ([`upstream.xml`](../gsi-recipe/inputs/upstream.xml)), applies the three patches as separate commits and builds `lineage_gsi_tv_arm64-bp1a-userdebug`. It needs a large x86-64 Linux host; see the recipe README for host requirements.
 
 ```bash
 bash gsi-recipe/build.sh /path/to/ssd/lineage-tv-build
@@ -62,9 +62,11 @@ bash gsi-recipe/build.sh /path/to/ssd/lineage-tv-build
 | --- | --- | --- | --- |
 | [`bluetooth-seekwave-sv6160.patch`](../patches/bluetooth-seekwave-sv6160.patch) | `packages/modules/Bluetooth` | `91f49c7b…0a78` | `47b9d656…1d19` |
 | [`avc-bitrate-source.patch`](../patches/avc-bitrate-source.patch) | `frameworks/av` | `c312a7ac…b82f` | `1d677ebe…5f30` |
+| [`codec2-no-software-p010.patch`](../patches/codec2-no-software-p010.patch) | `frameworks/av`, after the AVC patch | `c312a7ac…b82f` | `e4a4a7a5…e127` |
 
 - **Bluetooth:** stops the Bluetooth stack from crashing on the SV6160 controller's incomplete codec list. See [Bluetooth](BLUETOOTH.md).
 - **AVC:** [AOSP review 4043384](https://android-review.googlesource.com/c/platform/frameworks/av/+/4043384). It computes the H.264 bitrate in 64 bits and clamps it to `INT32_MAX`.
+- **Codec2 8-bit output:** the vendor graphics driver claims the Mali-450 can draw 10-bit P010 frames, but it can't. Android's software AV1 and VP9 decoders then hand it 10-bit frames, and SurfaceFlinger crashes (#7). The patch reports P010 and RGBA_1010102 as unsupported, so the software AV1, VP9 and APV decoders convert 10-bit video to 8-bit. The check is shared, so the software AV1 (`aom`) and APV encoders also stop advertising P010 input; 10-bit software encoding is out of scope for this box. Hardware decoders don't use this check; 10-bit HEVC through `c2.rk.hevc.decoder` already works.
 
 Each rebuild gives a different `system.img` hash. Use the hash the recipe prints in the steps below.
 
@@ -216,6 +218,17 @@ bash front-panel/run-tests.sh
 On-device results are in [tests](TESTS.md).
 
 ## Build history
+
+### Codec2 8-bit output build (Dec 14)
+
+The recipe at `06e1b19`, with all three source patches. This is the `system.img` pinned in [`inputs.sha256`](../inputs.sha256). `verify-gsi-image.sh` passed; its checks don't cover the codec2 patch, which was tested on the box (see [tests](TESTS.md)). It was built from the first version of `codec2-no-software-p010.patch` (SHA-256 `bdc94b72…7944`); the current version changes only its comments and commit message, so the compiled code is the same.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `system.img` | `3e594a0b4bbc2112633e2aa5973b51a39163faf83f9c9ba0db5d24352b169bdf` |
+| `lineage-source-fixed-audio-fixed-panel-logs-hals-remote-storage-rockchip-super.raw.img` | `4dc040aebc151a60e97633bc8b3e6c529c6dcdf6746015feeabdc7b5f3e7f51d` |
+| Merged `system` | `0ed3bf782b2afd45bbd84d0ea36f578ebedaaddb4d5f5e02e1d999ab90950a22` |
+| Flashed GSF-first GApps `super` | `8cb1ae83e622408e0957b78815c21c3d72814c165b7db217f883abf037288e34` |
 
 ### Patched source build (Dec 12)
 

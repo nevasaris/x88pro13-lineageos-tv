@@ -1,6 +1,6 @@
 # Patched LineageOS 22.2 TV GSI
 
-This recipe builds an Android 15 ARM64 `system.img` with the SeekWave SV6160 Bluetooth fix and the AVC bitrate overflow fix. The target is `lineage_gsi_tv_arm64-bp1a-userdebug`. The output is a GSI without GApps.
+This recipe builds an Android 15 ARM64 `system.img` with the SeekWave SV6160 Bluetooth fix, the AVC bitrate overflow fix and a codec fix that keeps the software video decoders on 8-bit output. The target is `lineage_gsi_tv_arm64-bp1a-userdebug`. The output is a GSI without GApps.
 
 Run it from a clone of this repository, on a local build PC or a cloud machine, after installing the host dependencies. The patches in `inputs/` are the same files as in the top-level `patches/` directory, pinned by SHA-256.
 
@@ -33,9 +33,9 @@ Lower the job counts for smaller hosts. The script prints the image path. It als
 
 - `inputs/upstream.xml` records the upstream project revisions from the first GSI build. It is the source baseline for the patched build.
 - `inputs/bluetooth-seekwave-sv6160.patch` applies to `packages/modules/Bluetooth` at `91f49c7bd4d27d157a6a57970cd2331dbd440a78`.
-- `inputs/avc-bitrate-source.patch` applies to `frameworks/av` at `c312a7accf37b3651974b6aac5a85a097705b82f`.
+- `inputs/avc-bitrate-source.patch` and then `inputs/codec2-no-software-p010.patch` apply to `frameworks/av` at `c312a7accf37b3651974b6aac5a85a097705b82f`.
 
-The recipe checks the SHA-256 of all three inputs, checks the synced revisions, applies each patch as a separate commit and verifies that the resolved manifest changed only for those two projects. Commit timestamps and the build environment can change the resulting image hash.
+The recipe checks the SHA-256 of all four inputs, checks the synced revisions, applies each patch as a separate commit and verifies that the resolved manifest changed only for those two projects. Commit timestamps and the build environment can change the resulting image hash.
 
 ## Files in this recipe
 
