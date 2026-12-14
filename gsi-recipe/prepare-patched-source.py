@@ -15,7 +15,7 @@ PATCHES = {
     ]),
     'frameworks/av': ('c312a7accf37b3651974b6aac5a85a097705b82f', [
         ('avc-bitrate-source.patch', '1d677ebec6fbbc9a5874a233b7fc5bdf55b4343df6aa4f87615c009930025f30'),
-        ('codec2-no-software-p010.patch', 'bdc94b720612e605b9bd44085f8b5fa661bb99dbc242ef7851ee8221404b7944'),
+        ('codec2-no-software-p010.patch', 'e4a4a7a5462ed1901c394fda8edbd74682314a4b9f49955587d03b061ca7e127'),
     ]),
 }
 IDENTITY = ['-c', 'commit.gpgsign=false', '-c', 'user.name=LineageOS GSI Controller', '-c', 'user.email=lineage-gsi@localhost']

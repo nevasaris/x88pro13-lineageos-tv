@@ -12,17 +12,21 @@ consumers that import frames as GL textures get no picture.
 
 Report P010 and RGBA_1010102 (the decoders' next 10-bit choice) as
 unsupported, so 10-bit content from the software decoders is converted
-to 8-bit YV12. Only the software AV1 and VP9 decoders use this check;
+to 8-bit YV12. The software AV1, VP9 and APV decoders use this check;
 hardware decoders are unaffected.
+
+The check is shared with the software encoders, so the AV1 (aom) and
+APV encoders also stop advertising P010 input. This GSI only targets
+the X88 Pro 13, where 10-bit software encoding is out of scope.
 ---
- .../codec2/sfplugin/utils/Codec2CommonUtils.cpp | 17 +++++++++++------
- 1 file changed, 11 insertions(+), 6 deletions(-)
+ .../sfplugin/utils/Codec2CommonUtils.cpp      | 19 +++++++++++++------
+ 1 file changed, 13 insertions(+), 6 deletions(-)
 
 diff --git a/media/codec2/sfplugin/utils/Codec2CommonUtils.cpp b/media/codec2/sfplugin/utils/Codec2CommonUtils.cpp
-index aa87e976f91275f6a69f0a47a59f5513369e81b0..0591f7d1f8d17e008a904f3590d1af5a0449c5db 100644
+index aa87e976f91275f6a69f0a47a59f5513369e81b0..5ca9fa7d2a11cd06ef1af826f9305a60efcde9b6 100644
 --- a/media/codec2/sfplugin/utils/Codec2CommonUtils.cpp
 +++ b/media/codec2/sfplugin/utils/Codec2CommonUtils.cpp
-@@ -56,12 +56,11 @@ bool isAtLeastV() {
+@@ -56,12 +56,13 @@ bool isAtLeastV() {
  }
  
  static bool isP010Allowed() {
@@ -35,12 +39,14 @@ index aa87e976f91275f6a69f0a47a59f5513369e81b0..0591f7d1f8d17e008a904f3590d1af5a
 +    // X88 Pro 13 (RK3528): the vendor gralloc reports P010 as GPU-sampleable, but the Mali-450
 +    // cannot sample it. SurfaceFlinger then aborts in RenderEngine ("Failed to create a valid
 +    // texture ... format:54") and SurfaceTexture consumers get no picture. Keep the software
-+    // decoders on 8-bit output; the hardware decoders do not use this check.
++    // decoders on 8-bit output; the hardware decoders do not use this check. This also stops
++    // the software AV1 (aom) and APV encoders from advertising P010 input; 10-bit software
++    // encoding is out of scope on this box.
 +    return false;
  }
  
  static bool isP210Allowed() {
-@@ -83,6 +82,12 @@ bool isHalPixelFormatSupported(AHardwareBuffer_Format format) {
+@@ -83,6 +84,12 @@ bool isHalPixelFormatSupported(AHardwareBuffer_Format format) {
          return false;
      }
  

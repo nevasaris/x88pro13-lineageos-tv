@@ -7,8 +7,9 @@
 | Scope | Result |
 | --- | --- |
 | Before | The same 1080p 10-bit AV1 file in Kodi: with both MediaCodec options on, SurfaceFlinger aborted on a P010 buffer and the UI restarted; with Surface off there was sound but no picture. |
-| After | With both MediaCodec options on, Kodi used `c2.android.av1-dav1d.decoder` and the tester confirmed picture and sound, with no crash. The log had no SurfaceFlinger abort or `UpdateTexImage` error. |
-| Performance | Playback is laggy. The RK3528 has no AV1 hardware decoder, so four Cortex-A53 cores decode and convert each 10-bit frame; dav1d started with 2 threads. This is a hardware limit, not a fault in the patch. |
+| After, Surface on | With both MediaCodec options on, Kodi used `c2.android.av1-dav1d.decoder` and the tester confirmed picture and sound, with no crash. The log had no SurfaceFlinger abort or `UpdateTexImage` error. |
+| After, Surface off | With MediaCodec on and MediaCodec (Surface) off, the case that gave sound but no picture before, the tester confirmed picture and sound on the same image. |
+| Performance | Playback is laggy in both modes. The RK3528 has no AV1 hardware decoder, so four Cortex-A53 cores decode and convert each 10-bit frame; dav1d started with 2 threads. This is a hardware limit, not a fault in the patch. |
 | Hardware decoders | Not affected by the patch; 10-bit HEVC through `c2.rk.hevc.decoder` played on the previous image and uses the same path. |
 
 ## SELinux enforcing from boot (#2)

@@ -1,6 +1,6 @@
 # LineageOS 22.2 TV for X88 Pro 13
 
-An unofficial [LineageOS](https://lineageos.org/) 22.2 (Android 15) Android TV port for the **X88 Pro 13** TV box (Rockchip RK3528). It pairs a LineageOS TV generic system image (`lineage_gsi_tv_arm64`), built from source with two small patches, with the box's own stock hardware partitions. This is **not** an official LineageOS release, and this repository contains **tools and documentation only**: no firmware, images or APKs.
+An unofficial [LineageOS](https://lineageos.org/) 22.2 (Android 15) Android TV port for the **X88 Pro 13** TV box (Rockchip RK3528). It pairs a LineageOS TV generic system image (`lineage_gsi_tv_arm64`), built from source with three small patches, with the box's own stock hardware partitions. This is **not** an official LineageOS release, and this repository contains **tools and documentation only**: no firmware, images or APKs.
 
 > **Experimental.** Flashing needs Rockchip Loader access and, for recovery, a UART console. A wrong write can leave the box unbootable until you restore stock firmware. Flashing from stock is being retested on the current image. Read [flashing and rollback](docs/FLASHING.md) first.
 
