@@ -1,6 +1,6 @@
 # Build
 
-Building a flashable image takes up to five steps. Each step reads the previous step's output and checks its SHA-256 first.
+Building a flashable image takes up to five steps, plus an optional boot image. Each step reads the previous step's output and checks its SHA-256 first.
 
 | Step | Script | Output | Needed |
 | --- | --- | --- | --- |
@@ -9,6 +9,7 @@ Building a flashable image takes up to five steps. Each step reads the previous 
 | 3. Verify and repack | [`scripts/repack.sh`](../scripts/repack.sh) | Flashable `super`, no GApps | Yes |
 | 4. Merge `system` | [`scripts/repack-merged-system.sh`](../scripts/repack-merged-system.sh) | `super` without unused partitions | For step 5 |
 | 5. Add GApps | [`scripts/repack-gapps-test.sh`](../scripts/repack-gapps-test.sh) | `super` with MindTheGapps | Optional |
+| Boot image | [`scripts/make-boot.py`](../scripts/make-boot.py) | `boot.img` with SELinux enforcing and your Wi-Fi country | Recommended |
 
 The [reference image](STATUS.md) runs all five steps. Every step works offline and never modifies its inputs. The checks are not a boot test. To flash the result, see [flashing](FLASHING.md).
 
@@ -163,6 +164,17 @@ The reference image uses both options:
 - **`--gsf-first`** moves GSF from `system_ext` to `system`. Without this, Play services claims GSF's data provider and keeps crashing at startup; Android scans `system` first, so GSF keeps it. GSF stays byte-identical, with its original signature and permissions.
 
 Without these options the script builds the earlier variants that include Google's wizard. One Play services exception at boot remains ([#3](https://github.com/nevasaris/x88pro13-lineageos-tv/issues/3)). Test results are in [tests](TESTS.md#current-image-gsf-first-gapps-without-google-setup-wizard).
+
+## Boot image
+
+The stock boot image starts Android with SELinux permissive (`androidboot.selinux=permissive`) and the Wi-Fi country set to `CN`. `make-boot.py` copies the stock `boot.img`, checks its pinned SHA-256, and changes only the boot header's command line: it removes the permissive setting and sets the country you give. Kernel and ramdisk are unchanged.
+
+```bash
+python3 -I scripts/rkfw-extract.py FIRMWARE.img out/stock-boot boot
+python3 -I scripts/make-boot.py --country LT out/stock-boot/boot.img out/boot/boot-enforcing.img
+```
+
+Use your own two-letter country code. `--permissive` keeps SELinux permissive (development only). Before you flash it, read [flashing](FLASHING.md#what-gets-written): under enforcing, the UART shell can no longer turn on network ADB.
 
 ## Reference image, all steps
 

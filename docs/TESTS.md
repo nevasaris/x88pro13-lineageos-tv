@@ -1,5 +1,19 @@
 # Test results
 
+## SELinux enforcing from boot (#2)
+
+`super` SHA-256 `a6a487238dc5a6d0f513bda0b9e2dae73b67fd09cdf83679221ec78b341b9411` (the recipe plus [`vendor-hals.cil`](../patches/sepolicy/vendor-hals.cil)) and `boot` from `make-boot.py --country LT`, SHA-256 `c3c5758ca97889e2edfa2d289f96c6242b1f4e3b24e18119642beb773e65def0`. Userdata kept; `persist.adb.tcp.port=5555` was set as root before the first enforcing boot.
+
+| Scope | Result |
+| --- | --- |
+| Boot | `getenforce` is `Enforcing` from the start and `/proc/cmdline` has no `androidboot.selinux`. Boot completed normally. `/dev/rk_cec` is `x88_cec_device`; the HDMI and USB extcon nodes are `sysfs_extcon`. |
+| Tester checks | On the first enforcing boot (before `vendor-hals.cil`): remote buttons and voice search, HDMI sound, Bluetooth audio, front-panel clock and Wi-Fi icon, Play Store, and an ordinary YouTube video all worked. On this image: voice search, and HDMI unplug and replug during playback with picture and sound returning. |
+| Fixed denials | Without `vendor-hals.cil`, the audio HAL's reads of `/data/vendor/HBG/remote.txt` were denied about 20 times a second, and `audit_lost` reached 11243. The CEC service could not open `/dev/rk_cec` or set `vendor.sys.hdmicec.version`; `system_server` could not read the extcon cable names; KeyMint could not read `ro.serialno`. With it, a live load showed the CEC service running with the property set and no denials; after a full boot no audit messages were lost. |
+| Remaining denials | All logged, none tied to a visible fault: LineageOS lookups for display, touch and charging HALs the box doesn't have; vendor init settings for defaults (time zone, locale, orientation) and a few `chmod`/`chown`s; the Mali driver recording its version in a property; Bluetooth's state property and snoop log; `system_suspend` wakeup statistics; Rockchip's DRM service copying the serial number. |
+| Not tested | HDMI-CEC with a CEC TV. |
+| Debug access | Under enforcing the UART shell may not set `service.adb.tcp.port` and gets no output from `ip`; `persist.adb.tcp.port` brings network ADB up on its own, and `dumpsys connectivity` shows the address. U-Boot ignores Ctrl+C on UART, so it is not a way into Loader. |
+| Kodi | *Root filesystem* in the file browser is denied (`untrusted_app` reading `/`), as on any enforcing Android device. A 10-bit AV1 file crashed the display; that is not SELinux, see #7. |
+
 ## SELinux test image: front-panel domain and vendor log rules (#2)
 
 The reference recipe plus [`front-panel.cil`](../patches/sepolicy/front-panel.cil) and [`vendor-logs.cil`](../patches/sepolicy/vendor-logs.cil); `super` SHA-256 `2de2e3227670298c939ac2b661f24d0b6234aa7d60210c315cc4c19ba5efd8c6`. Flashed `super` only, so boot (still permissive) and userdata were kept.
@@ -12,7 +26,7 @@ The reference recipe plus [`front-panel.cil`](../patches/sepolicy/front-panel.ci
 | Kodi | Kodi's file browser cannot list `/` (`untrusted_app` read of `rootfs`, denied); this is standard Android policy. Browsing *External storage* works. |
 | YouTube | Encrypted videos stutter or fail above 480p; the same happens under permissive, so it is not SELinux. See #5. |
 | Audit flooding | Before the `dontaudit` rules, the SeekWave Wi-Fi driver (`/data/log000`, `log001`, …) and Bluetooth HAL (`skwlog.log`) used up the kernel's 5 audit messages per second; `audit_lost` reached 5037 and other denials were dropped. Under permissive both logs keep growing (35 MB and 68 MB on this box). |
-| Not yet done | The boot image still sets `androidboot.selinux=permissive`; network ADB is still unauthenticated. Not tested enforcing from boot. |
+| Not yet done | This image still booted permissive; for enforcing from boot see the section above. Network ADB is still unauthenticated. |
 
 ## Current image: GSF-first GApps without Google setup wizard
 

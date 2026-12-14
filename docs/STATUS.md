@@ -21,12 +21,13 @@ Evidence is from the reference image unless the row names an earlier build; deta
 | Bluetooth audio | 🟡 Partial | A2DP worked with the temporary audio policy; listening and reconnect with the permanent policy remain open. |
 | H.264 hardware decoding | 🟢 Working | Earlier source-fixed build (`1079e5a6…3816`): short 4K and 1080p High 10 clips, about 22 minutes of Kodi hardware decoding. |
 | 4K HDMI output, HDR and CEC | ⚪ Untested | The tested monitor exposes 1080p; 4K decoding is not proof of 4K output. |
-| Release configuration | 🔴 Development only | Permissive SELinux; network ADB is unauthenticated when enabled (#2). Live `setenforce 1` tests pass with the front-panel SELinux domain on the test image; the boot image still selects permissive. |
+| Release configuration | 🟡 Partial | SELinux enforcing from boot works on the test image with the [boot image](BUILD.md#boot-image) from `make-boot.py`; the reference image above still runs permissive. Network ADB is unauthenticated when enabled (#2). |
 
 ## Known issues
 
 - **Play services restarts once per boot** (GApps variant). Play services 23.48.16 claims the `com.google.android.gsf.gservices` provider authority on Android 15; `--gsf-first` gives it to GSF instead, so the Play services copy is registered without an authority and its process crashes once after unlock. No lasting effect was observed in the tested sign-in, Store and reboot flows. Without `--gsf-first`, Play services crash-loops and sign-in is unusable. Keep GSF-first as the tested configuration; this is a GApps-only watch item for newer Play services or MindTheGapps, tracked in #3.
-- **Development security settings.** SELinux is permissive and network ADB is unauthenticated when enabled. Not suitable as a daily-driver or release configuration; tracked in #2.
+- **Development security settings.** Network ADB is unauthenticated when enabled, and the reference image still runs SELinux permissive (enforcing works with the new boot image; see [tests](TESTS.md)). Not suitable as a daily-driver or release configuration; tracked in #2.
+- **10-bit AV1 video breaks the display** (#7). Android's software decoder hands 10-bit frames to a GPU that can't draw them: with Kodi's MediaCodec (Surface) the whole UI restarts; without Surface there is sound but no picture.
 - **App storage relies on a workaround.** The stock 5.10.157 kernel advertises FUSE-BPF, but Android 15's program does not load; the image sets `ro.fuse.bpf.enabled=false` so Android uses bind mounts. Retest storage isolation after any kernel, vendor or Android update.
 - **Google's TV setup wizard is omitted.** The MindTheGapps build ships a 32-bit-only wizard; Android 15 showed an ABI compatibility warning and setup then failed in testing. The LineageOS wizard is used instead and Google sign-in is done from Settings.
 
