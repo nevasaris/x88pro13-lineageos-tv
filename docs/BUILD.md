@@ -109,6 +109,7 @@ With `--source-fixes`, `repack.sh` runs these checks itself and stops if any fai
 | Vendor service rules | [`vendor-hals.cil`](../patches/sepolicy/vendor-hals.cil) lets Rockchip services that the stock policy blocks run under enforcing SELinux: the HDMI-CEC service gets its own `/dev/rk_cec` label and its version property, the HDMI and USB cable-state (extcon) files get the label Android expects, the audio service may follow its `remote.txt` link, and KeyMint may read the serial number. Only matters once SELinux is enforcing. | `--no-hal-rules` |
 | Remote OK button | Adds `Vendor_a604_Product_0715.kl`, a copy of `Generic.kl` that maps Enter to `DPAD_CENTER`. It affects only the USB remote dongle `a604:0715`. | `--no-remote-keymap` |
 | App storage | Appends `ro.fuse.bpf.enabled=false` to `/system/build.prop`. The stock 5.10.157 kernel reports FUSE-BPF support, but Android 15 never loads the program. Without the property, apps can't open their own `Android/data` and `Android/obb` folders. | `--keep-fuse-bpf` |
+| Model name | Changes `ro.product.product.model` in the GSI's `product/etc/build.prop` from `AOSP TV on ARM64` to `X88 Pro 13`, the model shown in Settings → About and in Google's device list. Android reads the model from `product` first. Brand, device, manufacturer and the build fingerprint are unchanged. | `--no-model-name` |
 
 If you tested the storage workaround at runtime with `persist.sys.fuse.bpf.override=false`, clear that property before testing the built-in fix; Android checks it first.
 
@@ -122,7 +123,7 @@ Before writing the image, the repack:
 - lists every APK by package ID and requires the TV launcher, LineageOS Setup Wizard and TV Provision
 - fails if any GApps are present (two LineageOS overlays with Google package names are allowed; they contain no apps)
 
-The output is named `lineage-source-fixed-audio-fixed-panel-logs-hals-remote-storage-rockchip-super.raw.img`; turned-off changes drop out of the name. Its hash is written to `SHA256SUMS` in the output directory. Filesystem timestamps and UUIDs change on every run, so each repack gets a different hash.
+The output is named `lineage-source-fixed-audio-fixed-panel-logs-hals-remote-storage-model-rockchip-super.raw.img`; turned-off changes drop out of the name. Its hash is written to `SHA256SUMS` in the output directory. Filesystem timestamps and UUIDs change on every run, so each repack gets a different hash.
 
 ### Check the SELinux policy
 
@@ -190,7 +191,7 @@ Each command uses the previous step's output and the hash from its `SHA256SUMS`:
 bash scripts/repack.sh --source-fixes --system-sha256 SYSTEM_HASH \
   SYSTEM.img out/stock/super.raw.img out/tools/aapt2 out/ref/base
 bash scripts/repack-merged-system.sh \
-  out/ref/base/lineage-source-fixed-audio-fixed-panel-logs-hals-remote-storage-rockchip-super.raw.img BASE_HASH out/ref/merged
+  out/ref/base/lineage-source-fixed-audio-fixed-panel-logs-hals-remote-storage-model-rockchip-super.raw.img BASE_HASH out/ref/merged
 bash scripts/repack-gapps-test.sh --gsf-first --no-google-setup \
   out/ref/merged/lineage-merged-system-test-rockchip-super.raw.img MERGED_HASH MINDTHEGAPPS_ZIP out/tools/aapt2 out/ref/gapps
 ```
@@ -256,7 +257,7 @@ The "remote-apps" images bundled F-Droid and VLC. The tooling for that is not in
 To reproduce the earliest no-apps repack from the first build:
 
 ```bash
-bash scripts/repack.sh --no-audio-policy-fix --no-front-panel --no-log-rules --no-hal-rules --no-remote-keymap --keep-fuse-bpf \
+bash scripts/repack.sh --no-audio-policy-fix --no-front-panel --no-log-rules --no-hal-rules --no-remote-keymap --keep-fuse-bpf --no-model-name \
   FIRST_BUILD/system.img out/stock/super.raw.img out/tools/aapt2 out/first
 ```
 
